@@ -674,7 +674,7 @@ function felicitaciones(a,que){const n=o=>Object.keys(o||{}).length,l=[];
  if(!l.length&&S.ventas.length>a.ventas.length)l.push('venta');
  return l}
 function preguntaQuien(){$id('mbox').innerHTML='<b style="font-size:22px">¿Eres niña o eres niño?</b><div class="grid2">'+['nina','nino'].map(q=>`<button class="cara" data-q="${q}">${CARAS[q]}<span>${q==='nina'?'Niña':'Niño'}</span></button>`).join('')+'</div><button class="s wide" data-q="">🔊 Escuchar</button>';$id('modal').style.display='flex';
- $id('mbox').querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const q=b.dataset.q;if(!q)return suena('nina','elige');localStorage.setItem('mpe_quien',q);cerrarModal();recorrido()});suena('nina','elige')}
+ $id('mbox').querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const q=b.dataset.q;if(!q)return suena('nina','elige');localStorage.setItem('mpe_quien',q);if(!S.cfg.pin&&!hayDatos())localStorage.setItem('mpe_pendiente','1');cerrarModal();recorrido()});suena('nina','elige')}
 // Recorrido: enseña cada botón en el inicio y luego abre su pantalla. Solo avanza cuando se toca un botón.
 const PARTES=['fabrica','recetas','compras','dinero','ahorros','premios','empresa'];
 const PASOS=[['inicio','header','hola'],...PARTES.flatMap(p=>[['inicio',`.tile[data-go="${p}"]`,'t-'+p],[p,'header',p]]),['inicio','.tile[data-go="adulto"]','adulto'],['inicio','header [data-a="leer"]','bocina'],['inicio','header','fin']];
@@ -689,10 +689,12 @@ function muestraPaso(){if(paso>=PASOS.length)return terminaRecorrido();const[v,s
  const n=paso,titila=()=>{const s=$id('gsig');if(paso===n&&s)s.classList.add('titila')};alCallar=titila;decir(k);setTimeout(titila,9000)}
 function avanza(){if(!guiando())return;paso++;muestraPaso()}
 function atras(){if(paso<1)return;paso--;muestraPaso()}
-function terminaRecorrido(){paso=-1;altavoz.pause();porDecir=[];const g=$id('guia');if(g)g.remove();V='inicio';sub='';render();scrollTo(0,0);ofreceOtroEquipo()}
+function terminaRecorrido(){paso=-1;altavoz.pause();porDecir=[];const g=$id('guia');if(g)g.remove();V='inicio';sub='';render();scrollTo(0,0);
+ if(localStorage.getItem('mpe_pendiente')){localStorage.removeItem('mpe_pendiente');V='adulto';render();toast('Ahora un adulto crea la clave.')}}
 // Equipo nuevo: se pregunta una sola vez si ya hay una cuenta.
-function ofreceOtroEquipo(){if(conexion()||hayDatos()||S.cfg.pin||localStorage.getItem('mpe_pregunto'))return;localStorage.setItem('mpe_pregunto','1');
- elegir('<b>¿Ya usas Mi primera empresa en otro equipo?</b><div>Un adulto puede conectarlo para traer tu copia de Drive.</div>',[['Sí, traer mi copia',()=>{V='adulto';sub='';render();toast('Crea la clave de este equipo y luego conecta Drive en «Datos».')}],['No, es la primera vez',()=>{},'s']])}
+// La primera vez: preguntar por la copia, luego el recorrido y al final los datos del adulto.
+function primeraVez(){if(conexion()||hayDatos()||S.cfg.pin||localStorage.getItem('mpe_pregunto'))return preguntaQuien();
+ elegir('<b>¿Ya usas Mi primera empresa en otro equipo?</b><div>Un adulto puede conectarlo para traer tu copia de Drive.</div>',[['Sí, traer mi copia',()=>{localStorage.setItem('mpe_pregunto','1');V='adulto';sub='';render();toast('Crea la clave de este equipo y luego conecta Drive en «Datos».')}],['No, es la primera vez',()=>{localStorage.setItem('mpe_pregunto','1');preguntaQuien()},'s']])}
 // Lo único que se puede tocar cuando este equipo solo mira.
 const PERMITIDO_MIRANDO=new Set(['recorrido','leer','entrar','salir','crearClave','conectar','desconectar','traer','usarAqui','imprimir','exportar','copiaAnio']);
 const A={
@@ -779,7 +781,7 @@ programarCorreo();
 revisarEquipos();
 // La primera vez: elegir niña o niño y ver el recorrido.
 if(!soloVer())premiosDelMes();
-if(!localStorage.getItem('mpe_quien'))preguntaQuien();else ofreceOtroEquipo();
+if(!localStorage.getItem('mpe_quien'))primeraVez();else if(localStorage.getItem('mpe_pendiente'))recorrido();
 // Pide al aparato que no borre los datos y permite abrirla sin internet.
 if('serviceWorker' in navigator&&!EN_GOOGLE())navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
