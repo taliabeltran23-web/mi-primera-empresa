@@ -136,8 +136,8 @@ const faltanDias=()=>(7-new Date().getDay())%7;
 
 const TIPOS={bolis:['Mi fábrica de bolis','#E84967'],algodon:['Mi fábrica de algodones','#de8bb4'],torta:['Mi fábrica de mini tortas','#b97a50'],crispetas:['Mi fábrica de crispetas','#e75c56'],otro:['Mi otro negocio','#3378D0']};
 const BADGES=[
-['B01','Pequeño fabricante','Primera producción','box','#3378D0'],['B02','Mi primera venta','Vender 1','shop','#27894F'],['B03','Mi primera recompra','Comprar con lo ganado','cart','#3378D0'],['B04','Negocio independiente','Producir con recursos propios','box','#3378D0'],['B05','Súper vendedor','Vender 50','bolt','#3378D0'],['B06','Gran vendedor','Vender 100','cup','#3378D0'],['B07','Vendedor experto','Vender 500','crown','#3378D0'],['B08','Deuda superada','Pagar todo el préstamo','hand','#D69B22'],['B09','Primeras monedas','Ventas de $1.000','wallet','#D69B22'],['B10','Mi primer salario','Recibir mi salario','wallet','#D69B22'],['B11','Mi primer gustico','Comprar con mi salario','game','#D69B22'],['B12','Mi futuro comienza','18 años: $10.000','bank','#3378D0'],['B13','Protejo mi futuro','18 años: $50.000','shield','#3378D0'],['B14','Constructor de mi futuro','18 años: $100.000','rocket','#3378D0'],['B15','Mi gran futuro','18 años: $500.000','gem','#3378D0'],['B16','Mi primera meta','Meta del año: $10.000','target','#27894F'],['B17','Cada vez más cerca','Meta del año: $50.000','target','#27894F'],['B18','Gran ahorrador anual','Meta del año: $100.000','star','#27894F'],['B19','Meta conquistada','Cumplir mi meta del año','cup','#27894F'],['B20','Empresario visionario','Plan de expansión aprobado','bulb','#8960C7'],['B21','Mi primera gran inversión','Comprar un equipo','bill','#8960C7'],['B22','Empresario en expansión','Abrir otro negocio','rocket','#8960C7'],['B23','Inversión recuperada','Recuperar lo invertido','chart','#8960C7'],['B24','Mi pequeño imperio','4 negocios activos','crown','#8960C7']];
-const MISIONES=[['Conté mis productos','Inventario y ventas','box'],['Revisé mis cuentas','Dinero y ganancia','calc'],['Preparé mi próxima producción','Revisar y comprar si hace falta','cart'],['Organicé mi dinero','Préstamo, salario y ahorros','wallet'],['Guardé mi semana','Cierre del domingo','book']];
+['B01','Pequeño fabricante','Haz bolis por primera vez','box','#3378D0'],['B02','Mi primera venta','Vende 1 boli','shop','#27894F'],['B03','Mi primera recompra','Compra con la plata de tu caja','cart','#3378D0'],['B04','Negocio independiente','Haz bolis con lo que compraste tú','box','#3378D0'],['B05','Súper vendedor','Vende 50 bolis','bolt','#3378D0'],['B06','Gran vendedor','Vende 100 bolis','cup','#3378D0'],['B07','Vendedor experto','Vende 500 bolis','crown','#3378D0'],['B08','Deuda superada','Paga todo lo que debes','hand','#D69B22'],['B09','Primeras monedas','Vende $1.000','wallet','#D69B22'],['B10','Mi primer salario','Recibe tu primer salario','wallet','#D69B22'],['B11','Mi primer gustico','Compra un gustico','game','#D69B22'],['B12','Mi futuro comienza','Junta $10.000 en Mis 18 años','bank','#3378D0'],['B13','Protejo mi futuro','Junta $50.000 en Mis 18 años','shield','#3378D0'],['B14','Constructor de mi futuro','Junta $100.000 en Mis 18 años','rocket','#3378D0'],['B15','Mi gran futuro','Junta $500.000 en Mis 18 años','gem','#3378D0'],['B16','Mi primera meta','Junta $10.000 en tu meta del año','target','#27894F'],['B17','Cada vez más cerca','Junta $50.000 en tu meta del año','target','#27894F'],['B18','Gran ahorrador anual','Junta $100.000 en tu meta del año','star','#27894F'],['B19','Meta conquistada','Llena tu meta del año','cup','#27894F'],['B20','Empresario visionario','Un adulto aprueba tu plan','bulb','#8960C7'],['B21','Mi primera gran inversión','Compra un equipo para tu negocio','bill','#8960C7'],['B22','Empresario en expansión','Ten 2 negocios activos','rocket','#8960C7'],['B23','Inversión recuperada','Gana lo que costó tu equipo','chart','#8960C7'],['B24','Mi pequeño imperio','Ten 4 negocios activos','crown','#8960C7']];
+const MISIONES=[['Esta semana conté mis bolis','¿Cuántos me quedan?','box'],['Esta semana miré mis cuentas','¿Cuánto gané y cuánto debo?','calc'],['Esta semana revisé mis ingredientes','¿Me falta algo?','cart'],['Esta semana repartí mi dinero','Pagar lo que debo y ahorrar','wallet'],['El domingo guardé mi semana','Botón ⭐ en Mi fábrica','book']];
 
 /* ---------- datos (la app empieza en cero) ---------- */
 const ins=(n,u,size,price)=>({n,u,size,price,stock:0,valor:0,fiado:0});
@@ -305,6 +305,9 @@ function comprar(lista,modo){
  else S.creditos.push({id:uid(),monto:total,saldo:total,fecha:iso(),nota:'Ingredientes fiados',pagos:[]});
  S.compras.push({id:uid(),fecha:iso(),lista,total,modo});}
 
+function marcaSola(i,w=monday()){const m=S.marcadas[w]||[];if((S.misiones[w]||[]).includes(i)||m.includes(i)||S.solicitudes.some(s=>s.tipo==='mision'&&s.clave===w+'-'+i))return;S.marcadas[w]=[...m,i];pedir('mision',w+'-'+i,'Misión hecha: '+MISIONES[i][0],{w,i})}
+// «Inversión recuperada»: cuando lo ganado desde que compró el equipo alcanza lo que costó.
+function recupera(){S.planes.filter(p=>p.estado==='comprado').forEach(p=>{if(!p.desde)p.desde=iso();if(sum(S.ventas.filter(v=>v.fecha>=p.desde),v=>v.total-v.costo)>=p.costo){p.estado='recuperado';logro('B23')}})}
 function producir(id,n){
  const sb=sabor(id),neg=negocio(sb.neg);n=entero(n,'Escribe cuántos hiciste.');
  if(!n||n>200)fail('Escribe cuántos hiciste.');
@@ -323,8 +326,8 @@ function sacar(id,n){let costo=0,total=0;for(const l of S.lotes.filter(l=>l.sabo
 function contar(id,quedan){
  const hay=disponibles(id);quedan=entero(quedan);
  if(quedan>hay)fail('Solo había '+hay+'. No pueden quedar '+quedan+'.');
- const n=hay-quedan;if(n){const r=sacar(id,n);S.ventas.push({id:uid(),fecha:iso(),sabor:id,n,total:r.total,costo:r.costo});S.porCobrar+=r.total;
-  logro('B02');if(ventasTot()>=1000)logro('B09');[[50,'B05'],[100,'B06'],[500,'B07']].forEach(([m,b])=>unidades()>=m&&logro(b))}
+ const n=hay-quedan;marcaSola(0);if(n){const r=sacar(id,n);S.ventas.push({id:uid(),fecha:iso(),sabor:id,n,total:r.total,costo:r.costo});S.porCobrar+=r.total;
+  logro('B02');if(ventasTot()>=1000)logro('B09');[[50,'B05'],[100,'B06'],[500,'B07']].forEach(([m,b])=>unidades()>=m&&logro(b));recupera()}
  return n}
 function perder(id,n,motivo){n=entero(n);if(!n||n>disponibles(id))fail('Esa cantidad no es posible.');
  let rest=n,costo=0;for(const l of S.lotes.filter(l=>l.sabor===id&&l.left>0)){const q=Math.min(rest,l.left);l.left-=q;l.lost+=q;costo+=q*l.unit;rest-=q;if(!rest)break}
@@ -347,7 +350,7 @@ function pagarGastos(){if(!S.gpp)fail('No hay gastos por pagar.');if(S.gpp>S.caj
 function premio(id,tipo,motivo,monto){if(!S.premios.some(p=>p.id===id))S.premios.push({id,tipo,motivo,monto,fecha:iso(),estado:'pendiente'})}
 function logro(b){if(!S.insignias[b])S.insignias[b]=iso()}
 function validarLogro(b){if(!S.insignias[b])fail('Todavía no está ganada.');if(S.validadas[b])fail('Ya estaba confirmada.');S.validadas[b]=true;premio(b,'Temu',BADGES.find(x=>x[0]===b)[1],10000)}
-function validarMision(w,i){const m=S.misiones[w]=S.misiones[w]||[];if(m.includes(i))fail('Ya estaba validada.');m.push(i);S.marcadas[w]=(S.marcadas[w]||[]).filter(x=>x!==i);premio('M-'+w+'-'+i,'Semanal',MISIONES[i][0],1000)}
+function validarMision(w,i){const m=S.misiones[w]=S.misiones[w]||[];if(m.includes(i))fail('Ya estaba validada.');m.push(i);S.marcadas[w]=(S.marcadas[w]||[]).filter(x=>x!==i);premio('M-'+w+'-'+i,'Semanal',MISIONES[i][0],1000);premiosDelMes(false)}
 
 function mover(cuenta,valor,nota){if(S.cuentas[cuenta]+valor<0)fail('No alcanza el saldo de esa alcancía.');S.cuentas[cuenta]+=valor;if(valor)S.movs.push({fecha:iso(),cuenta,valor,nota});metas()}
 function metas(){const f=S.cuentas.futuro,a=S.cuentas.anual;[[10000,'B12'],[50000,'B13'],[100000,'B14'],[500000,'B15']].forEach(([m,b])=>f>=m&&logro(b));[[10000,'B16'],[50000,'B17'],[100000,'B18'],[S.cfg.meta,'B19']].forEach(([m,b])=>a>=m&&logro(b))}
@@ -381,18 +384,21 @@ function cerrarSemana(){
  const filas=resumenSemana(w);if(!filas.length)fail('Todavía no has anotado nada esta semana.');
  if(S.porCobrar>0)S.avisos.push('Faltan '+money(S.porCobrar)+' de las ventas por entregar.');
  const t=distribuible(),r=reparto(t);if(t>0)pagarSalario();
- S.semanas[w]={fecha:iso(),filas,r};S.abre='';
+ S.semanas[w]={fecha:iso(),filas,r};S.abre='';marcaSola(4,w);
  if(!conexion()&&!S.avisos.includes(AVISO_COPIA))S.avisos.push(AVISO_COPIA);
  S.avisos.push('Semana guardada: hizo '+sum(filas,f=>f.hechos)+', vendió '+sum(filas,f=>f.vend)+' ('+money(sum(filas,f=>f.total))+') y le sobraron '+sum(filas,f=>f.quedan)+'. Aparta: 18 años '+money(r.f)+', meta del año '+money(r.a)+', gusticos '+money(r.g)+', negocio '+money(r.e)+'.')}
 
-function mesGanado(ym){if(ym>=iso().slice(0,7))return false;let d=monday(ym+'-01'),apl=0,hechas=0,ok=true;
- for(;d<=addDays(ym+'-28',7);d=addDays(d,7)){if(addDays(d,6).slice(0,7)!==ym||S.descansos.includes(d))continue;apl+=5;hechas+=(S.misiones[d]||[]).length;if(!S.semanas[d])ok=false}
- return apl>0&&ok&&hechas/apl>=.8}
+function semanasDelMes(ym){const l=[];for(let d=monday(ym+'-01');d<=addDays(ym+'-28',7);d=addDays(d,7))if(addDays(d,6).slice(0,7)===ym&&!S.descansos.includes(d))l.push(d);return l}
+const completas=ym=>semanasDelMes(ym).filter(d=>(S.misiones[d]||[]).length>=5).length;
+const metaMes=ym=>Math.min(3,semanasDelMes(ym).length);
+function mesGanado(ym){return metaMes(ym)>0&&completas(ym)>=metaMes(ym)}
+const mesesGanados=y=>S.premios.filter(p=>p.tipo==='Cena'&&p.id.startsWith('C-'+y+'-')).length;
 
 // Revisa este año y el anterior, para que diciembre no se pierda al cambiar de año.
-function premiosDelMes(){const y=new Date().getFullYear(),antes=S.premios.length;
+function premiosDelMes(guarda=true){const y=new Date().getFullYear(),antes=S.premios.length;
  [y-1,y].forEach(a=>{for(let m=1;m<=12;m++){const ym=a+'-'+String(m).padStart(2,'0');if(mesGanado(ym))premio('C-'+ym,'Cena','Empresario constante '+ym,S.cfg.cena)}});
- if(S.premios.length>antes)save()}
+ Object.keys(S.anios).forEach(a=>{if(mesesGanados(a)>=9)premio('A-'+a,'Anual','Empresario del año '+a,100000)});
+ if(guarda&&S.premios.length>antes)save()}
 /* Interés compuesto de cada ahorro, calculado día a día según su fecha. */
 const conInteres=(v,desde,hasta=iso())=>v*Math.pow(1+S.cfg.tasa/100,Math.max(0,(fecha(hasta)-fecha(desde))/864e5)/365);
 const aportesFuturo=()=>S.movs.filter(m=>m.cuenta==='futuro');
@@ -528,8 +534,8 @@ ahorros(){ const s=sub||'frascos',c=chips([['frascos','Mis frascos'],['futuro','
 premios(){const s=sub||'misiones',c=chips([['misiones','Misiones'],['insignias','Insignias'],['premios','Premios']],s),w=monday();
  premiosDelMes();
  if(s==='misiones'){const ok=S.misiones[w]||[],m=S.marcadas[w]||[];return head('Mis premios')+c+
-  `<div class="card">${MISIONES.map(([t,d,i],k)=>`<div class="row"><span style="display:flex;gap:10px;align-items:center">${icon(i,'#3378D0')}<span><b>${t}</b><br><small>${d} · $1.000</small></span></span>${ok.includes(k)?'<b style="color:var(--green)">✓ +$1.000</b>':m.includes(k)?`<span>⏳ ${btn('validarMision','Validar (adulto)','o',k)}</span>`:btn('marcar','Lo hice','g',k)}</div>`).join('')}</div>
-  <div class="card green"><b>Gané esta semana · ${ok.length}/5</b><span class="big">${money(ok.length*1000)}</span>${bar(ok.length,5)}</div>${btn('descanso',S.descansos.includes(w)?'Quitar descanso (adulto)':'Semana de descanso (adulto)','s wide')}`}
+  `<div class="card">${MISIONES.map(([t,d,i],k)=>`<div class="row"><span style="display:flex;gap:10px;align-items:center">${icon(i,'#3378D0')}<span><b>${t}</b><br><small>${d}${k===0||k===4?' · se marca solo':''}</small></span></span>${ok.includes(k)?'<b style="color:var(--green)">✓ +$1.000</b>':m.includes(k)?`<span>⏳ ${btn('validarMision','Validar (adulto)','o',k)}</span>`:btn('marcar','Ya lo hice','g',k)}</div>`).join('')}</div>
+  <div class="card green"><b>Mi lista de esta semana · ${ok.length} de 5</b><div><small>Cada ✓ vale $1.000. Se hace una vez por semana.</small></div><span class="big">${money(ok.length*1000)}</span>${bar(ok.length,5)}</div>${btn('descanso',S.descansos.includes(w)?'Quitar descanso (adulto)':'Semana de descanso (adulto)','s wide')}`}
  if(s==='premios'){const libres=S.premios.filter(p=>p.estado==='pendiente'&&p.tipo!=='Cena'),DEST={futuro:'18 años',anual:'meta del año',empresa:'crecer mi negocio'};return head('Mis premios','¿Qué hago con mi premio?')+c+
   `<div class="card purple" style="text-align:center">${arte('premios').replace('<svg','<svg width="90" height="90"')}<div>Premios por decidir</div><span class="big">${money(sum(libres,p=>p.monto))}</span></div>`+
   (S.premios.length?[...S.premios].reverse().map(p=>`<div class="card"><div class="row"><span><b>${esc(p.motivo)}</b><br><small>${p.tipo} · ${p.fecha}</small></span><span class="big">${money(p.monto)}</span></div>${p.estado==='ahorrado'?`<b style="color:var(--green)">🐷 Lo guardé en ${DEST[p.destino]}</b>`:p.estado==='usado'?`<b>🛍️ ${p.destino?'Gasté en '+esc(p.destino):'Entregado'}</b>`:esperando('bono',p.id)?'<b>⏳ Un adulto ya sabe que quiero gastarlo</b>':p.tipo==='Cena'?btn('usar','Entregado (adulto)','s wide',p.id):`<div class="grid2">${btn('gastarBono','🛍️ Gastarlo','o',p.id)}${btn('ahorrarBono','🐷 Ahorrarlo','g',p.id)}</div>`}</div>`).join(''):'<div class="card">Todavía no hay premios. ¡Tú puedes!</div>')}
@@ -537,8 +543,8 @@ premios(){const s=sub||'misiones',c=chips([['misiones','Misiones'],['insignias',
  const y=new Date().getFullYear(),MES=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
  return head('Mis premios',BADGES.filter(b=>on(b[0])).length+' de 24 insignias')+c+
  `<div class="grid">${BADGES.map(([id,n,cond,sym,col])=>{const o=on(id),p=S.premios.find(p=>p.id===id);return `<div class="card medal ${o?'':'off'}">${medal(sym,p&&p.estado==='usado'?'#27894F':col,o)}<b>${n}</b><small>${cond}</small>${o&&!S.validadas[id]?btn('validarLogro','Validar (adulto)','o',id):`<small>${o?'✓ Confirmada':'Bloqueada'}</small>`}</div>`}).join('')}</div>
- <div class="card"><b>Empresario constante ${y}</b><div>Una cena a domicilio por cada mes ganado.</div><div class="grid">${MES.map((m,i)=>{const o=S.premios.some(p=>p.id==='C-'+y+'-'+String(i+1).padStart(2,'0'));return `<div class="medal ${o?'gold':'off'}" style="border-radius:12px">${medal('food','#D69B22',o)}<b>${m}</b></div>`}).join('')}</div></div>
- <div class="card medal" style="background:var(--navy);color:#fff">${medal('cup','#D69B22',S.premios.some(p=>p.tipo==='Anual'))}<b>Empresario del año · $100.000</b><small>9 de los 12 meses del año. Se entrega desde el 1 de enero.</small>${btn('anualPremio','Entregar (adulto)','o')}</div>`},
+ <div class="card"><b>Empresario constante ${y}</b><div>Gana el mes: <b>3 semanas con tu lista completa</b> (5 de 5). Premio: una cena.</div><div><b>Este mes llevas ${completas(iso().slice(0,7))} de ${metaMes(iso().slice(0,7))}.</b></div><div class="grid">${MES.map((m,i)=>{const o=S.premios.some(p=>p.id==='C-'+y+'-'+String(i+1).padStart(2,'0'));return `<div class="medal ${o?'gold':'off'}" style="border-radius:12px">${medal('food','#D69B22',o)}<b>${m}</b></div>`}).join('')}</div></div>
+ <div class="card medal" style="background:var(--navy);color:#fff">${medal('cup','#D69B22',S.premios.some(p=>p.tipo==='Anual'))}<b>Empresario del año · $100.000</b><small>Gana 9 meses del año. Llevas ${mesesGanados(y)}. Llega solo el 1 de enero.</small></div>`},
 
 empresa(){const s=sub||'negocios',c=chips([['negocios','Mis negocios'],['anio','Mi año'],['recuerdos','Recuerdos']],s);
  if(s==='recuerdos')return head('Mi empresa')+c+`<div class="card">${inp('mt','¿Qué pasó?','',false)}<label for="mfoto">Foto (con un adulto)</label><input id="mfoto" type="file" accept="image/*">${btn('recuerdo','Guardar recuerdo','p wide')}</div>`+
@@ -643,6 +649,9 @@ function felicitaciones(a,que){const n=o=>Object.keys(o||{}).length,l=[];
  if(n(S.semanas)>n(a.semanas))l.push('semana');
  if(a.cuentas.anual<S.cfg.meta&&S.cuentas.anual>=S.cfg.meta)l.push('meta');
  if(n(S.insignias)>n(a.insignias))l.push('insignia');
+ const listas=o=>Object.values(o||{}).filter(x=>x.length>=5).length,grandes=s=>s.premios.filter(p=>p.tipo==='Cena'||p.tipo==='Anual').length;
+ if(listas(S.misiones)>listas(a.misiones)&&!l.includes('semana'))l.push('semana');
+ if(grandes(S)>grandes(a)){if(!l.includes('meta'))l.push('meta');setTimeout(fiesta,50)}
  if(!l.length&&String(que).startsWith('Aprobar'))l.push('aprobado');
  if(!l.length&&S.ventas.length>a.ventas.length)l.push('venta');
  return l}
@@ -695,18 +704,16 @@ pagado:()=>{try{pedirAbono(deuda())}catch(e){toast(e.message,true)}},
 pedirPrestamo:()=>{try{const v=entero(val('pv'),'Escribe cuánto.');solicita('prestamo','p','Un préstamo de '+money(v),{v})}catch(e){toast(e.message,true)}},
 pedirGusto:()=>{const n=val('un');try{const v=entero(val('uv'),'Escribe cuánto vale.');if(!n||!v)fail('Escribe qué y cuánto vale.');if(v>S.cuentas.gustos)fail('Tienes '+money(S.cuentas.gustos)+' para gusticos.');solicita('gusto',uid(),'Gustico: '+n+' por '+money(v),{v,n})}catch(e){toast(e.message,true)}},
 plan:()=>{const n=val('pn'),c=val('pc');hacer(()=>{const x=entero(c,'Escribe cuánto cuesta.');if(!n||!x)fail('Escribe qué y cuánto.');const id=uid();S.planes.push({id,n,costo:x,estado:'solicitado'});return pedir('plan',id,'Plan para crecer: '+n+' ('+money(x)+')',{id})})},
-invertir:id=>conAdulto('Comprar el equipo con el fondo',()=>{const p=S.planes.find(p=>p.id===id);if(p.estado!=='aprobado')fail('Ya estaba comprado.');mover('empresa',-p.costo,p.n);p.estado='comprado';logro('B21')}),
+invertir:id=>conAdulto('Comprar el equipo con el fondo',()=>{const p=S.planes.find(p=>p.id===id);if(p.estado!=='aprobado')fail('Ya estaba comprado.');mover('empresa',-p.costo,p.n);p.estado='comprado';p.desde=iso();logro('B21')}),
 recuperado:id=>conAdulto('¿La ganancia ya recuperó la inversión?',()=>{S.planes.find(p=>p.id===id).estado='recuperado';logro('B23')}),
 marcar:k=>{const i=+k,w=monday();hacer(()=>{S.marcadas[w]=[...(S.marcadas[w]||[]),i];return pedir('mision',w+'-'+i,'Misión hecha: '+MISIONES[i][0],{w,i})})},
 validarMision:k=>{const i=+k,w=monday();conAdulto('¿Sí hizo: '+MISIONES[i][0]+'?',()=>{const s=S.solicitudes.find(s=>s.tipo==='mision'&&s.clave===w+'-'+i);resolver(s.id,true)})},
 validarLogro:b=>conAdulto('¿Confirmar la insignia '+BADGES.find(x=>x[0]===b)[1]+'?',()=>validarLogro(b)),
 si:id=>confirma('¿Aprobar?',()=>{resolver(id,true);return 'Aprobado.'},'Aprobar: '+((S.solicitudes.find(x=>x.id===id)||{}).texto||'')),
 no:id=>confirma('¿Rechazar este pedido?',()=>{resolver(id,false);return 'Rechazado.'},'Rechazar: '+((S.solicitudes.find(x=>x.id===id)||{}).texto||'')),
-estadoNeg:p=>{const [id,e]=p.split('|');conAdulto('¿Cambiar el negocio a: '+e+'?',()=>{negocio(id).estado=e;if(S.negocios.filter(n=>n.estado==='activo').length>=4)logro('B24')})},
+estadoNeg:p=>{const [id,e]=p.split('|');conAdulto('¿Cambiar el negocio a: '+e+'?',()=>{negocio(id).estado=e;if(S.negocios.filter(n=>n.estado==='activo').length>=2)logro('B22');if(S.negocios.filter(n=>n.estado==='activo').length>=4)logro('B24')})},
 descanso:()=>conAdulto('Cambiar semana de descanso',()=>{const w=monday(),i=S.descansos.indexOf(w);i<0?S.descansos.push(w):S.descansos.splice(i,1)}),
 usar:id=>conAdulto('¿Ya entregaste este premio?',()=>{S.premios.find(p=>p.id===id).estado='usado'}),
-anualPremio:()=>conAdulto('¿Revisaron juntos el año y la nueva meta?',()=>{premiosDelMes();const y=Math.max(0,...Object.keys(S.anios).map(Number));if(!y)fail('El premio se entrega cuando termine el año, desde el 1 de enero.');
- const meses=S.premios.filter(p=>p.tipo==='Cena'&&p.id.startsWith('C-'+y+'-')).length;if(S.premios.some(p=>p.id==='A-'+y))fail('El premio de '+y+' ya se entregó.');if(meses<9)fail('En '+y+' ganó '+meses+' meses y se necesitan 9.');premio('A-'+y,'Anual','Empresario del año '+y,100000)}),
 nuevoNeg:async()=>{const n=val('nnom'),t=radio('ntipo'),d=val('ndesc'),f=val('nfec');let img='';try{img=await foto('nfoto')}catch(e){return toast('No pude abrir esa foto.',true)}hacer(()=>{if(!n||!f)fail('Falta el nombre o la fecha.');const id=uid();S.negocios.push({id,tipo:t,nombre:n,desc:d,foto:img,fecha:f,estado:'solicitado'});return pedir('negocio',id,'Abrir un negocio: '+n,{id})})},
 recuerdo:async()=>{const t=val('mt');let img='';try{img=await foto('mfoto')}catch(e){return toast('No pude abrir esa foto.',true)}hacer(()=>{if(!t)fail('Cuenta qué pasó.');S.recuerdos.push({t,foto:img,fecha:iso()})})},
 reflexion:()=>{const r={r1:val('r1'),r2:val('r2'),r3:val('r3')};hacer(()=>{S.reflexion=r})},
@@ -750,6 +757,7 @@ revisarAnio();
 programarCorreo();
 revisarEquipos();
 // La primera vez: elegir niña o niño y ver el recorrido.
+if(!soloVer())premiosDelMes();
 if(!localStorage.getItem('mpe_quien'))preguntaQuien();else ofreceOtroEquipo();
 // Pide al aparato que no borre los datos y permite abrirla sin internet.
 if('serviceWorker' in navigator&&!EN_GOOGLE())navigator.serviceWorker.register('sw.js').catch(()=>{});
