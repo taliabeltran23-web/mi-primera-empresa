@@ -159,13 +159,55 @@ const anotaConexion=c=>{const g=conexion();if(g)localStorage.setItem(GKEY,JSON.s
 // Una app vacía o con el ejemplo nunca reemplaza la copia buena.
 const hayDatos=()=>!S.demo&&!!(S.lotes.length||S.compras.length||S.solicitudes.length||S.creditos.length||S.recuerdos.length);
 let tDrive;
-function programarDrive(){clearTimeout(tDrive);if(conexion()&&hayDatos())tDrive=setTimeout(()=>subirDrive().catch(()=>{}),4000)}
+function programarDrive(){clearTimeout(tDrive);if(conexion()&&hayDatos()&&!soloVer())tDrive=setTimeout(()=>sincronizar().catch(()=>{}),4000)}
 const porDentro=d=>new Promise((ok,no)=>google.script.run.withSuccessHandler(t=>ok(JSON.parse(t))).withFailureHandler(no).desdeApp(JSON.stringify(d)));
 async function enDrive(g,accion,extra){let r;try{if(g.interno)r=await porDentro({accion,...extra});else{const x=await fetch(g.url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({clave:g.clave,accion,...extra})});r=await x.json()}}catch(e){fail('No hay conexión con Google.')}if(!r.ok)fail(r.error||'Google no guardó.');return r}
-async function subirDrive(){const g=conexion();if(!g)fail('Google no está conectado.');if(!hayDatos())fail('Todavía no hay nada que guardar.');
+async function subirAhora(g){S.sync={dueno:yo(),nombre:nombreEquipo(),v:Date.now().toString(36)+Math.random().toString(36).slice(2,7)};const h=huellaDatos();
  const datos={...S,cfg:{...S.cfg,pin:''}},semanas=Object.entries(S.semanas).sort().map(([k,x])=>{const t=c=>sum(x.filas,f=>f[c]),r=x.r||{};return[k,t('hechos'),t('vend'),t('quedan'),t('total'),r.f,r.a,r.g,r.e]});
  try{await enDrive(g,'guardar',{hoy:iso(),datos,semanas})}catch(e){anotaConexion({error:e.message});throw e}
+ localStorage.setItem(KEY,JSON.stringify(S));anotaSync({dueno:yo(),nombre:nombreEquipo(),v:S.sync.v,h});
  anotaConexion({ultima:iso()+' '+new Date().toTimeString().slice(0,5),error:''})}
+async function subirDrive(){if(!conexion())fail('Google no está conectado.');if(!hayDatos())fail('Todavía no hay nada que guardar.');if(soloVer())fail(AVISO_MIRAR);await sincronizar({subir:true})}
+/* ---------- varios equipos: uno anota y los demás miran ---------- */
+const AVISO_MIRAR='Aquí solo se mira. Para anotar, toca «Anotar en este equipo».';
+function yo(){let e=localStorage.getItem('mpe_equipo');if(!e){e=Date.now().toString(36)+Math.random().toString(36).slice(2,8);localStorage.setItem('mpe_equipo',e)}return e}
+const nombreEquipo=()=>/iPad|Tablet|Android(?!.*Mobi)/i.test(navigator.userAgent)?'la tableta':/Mobi|iPhone/i.test(navigator.userAgent)?'el celular':'el computador';
+const leeSync=()=>{try{return JSON.parse(localStorage.getItem('mpe_sync'))||{}}catch(e){return{}}};
+const anotaSync=c=>localStorage.setItem('mpe_sync',JSON.stringify({...leeSync(),...c}));
+const soloVer=()=>{const s=leeSync();return !!(conexion()&&s.dueno&&s.dueno!==yo())};
+function huellaDatos(d=S){const x={...d,cfg:{...d.cfg,pin:''}};delete x.sync;return huella(JSON.stringify(x))}
+const conContenido=d=>!!d&&['lotes','compras','solicitudes','creditos','recuerdos'].some(k=>d[k]&&d[k].length);
+async function leeNube(g){try{const d=(await enDrive(g,'traer')).datos;return d&&d.cfg&&d.insumos&&Array.isArray(d.solicitudes)?d:null}catch(e){if(/no hay copia/i.test(e.message))return null;throw e}}
+// Pone en este equipo lo que está en Drive. La clave de adulto es la de cada equipo.
+function aplicaNube(d){const pin=S.cfg.pin,s=d.sync||{};S=Object.assign(blank(),d);S.cfg.pin=pin;S.demo=false;
+ localStorage.setItem(KEY,JSON.stringify(S));localStorage.removeItem(UNDO);
+ // Lo que ya avisó el otro equipo no se vuelve a enviar por correo.
+ localStorage.setItem('mpe_avisados',JSON.stringify([...yaAvisados(),...porAvisar().map(x=>x[0])].slice(-200)));
+ anotaSync({dueno:s.dueno||'',nombre:s.nombre||'',v:s.v||0,h:huellaDatos()});render()}
+const hayModal=()=>$id('modal').style.display==='flex';
+function elegir(html,opciones){$id('mbox').innerHTML=html+opciones.map(([t,,c],i)=>`<button class="${c||'g'} wide" data-e="${i}">${t}</button>`).join('');$id('modal').style.display='flex';
+ $id('mbox').querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{cerrarModal();opciones[+b.dataset.e][1]()})}
+function ofrecerCopia(d){elegir('<b>Ya tienes una cuenta.</b><div>Hay una copia de tu empresa en Drive.</div>',[['Traer la copia de Drive',()=>{aplicaNube(d);
+ elegir('<b>¿Vas a anotar en este equipo?</b>',[['Sí, anotar aquí',cambiarAqui],['No, solo mirar',()=>render(),'s']])}]])}
+function ofrecerCual(d){elegir('<b>Este equipo tiene cambios que no llegaron a Drive.</b><div>¿Cuáles se quedan? Los otros se pierden.</div>',[['Los de Drive',()=>aplicaNube(d),'s'],['Los de este equipo',()=>sincronizar({forzar:true}).then(()=>render()).catch(e=>toast(e.message,true)),'g']])}
+let cola=Promise.resolve();
+// Compara con Drive, de una en una. tomar: pasar a anotar aquí. subir: guardar aunque no haya cambios.
+function sincronizar(o={}){const paso=async()=>{const g=conexion();if(!g||S.demo)return;
+ if(o.forzar)return subirAhora(g);
+ const d=await leeNube(g),s=leeSync(),r=(d&&d.sync)||{},mio=r.dueno===yo(),cambios=hayDatos()&&huellaDatos()!==s.h;
+ if(conContenido(d)){
+  if(cambios&&huellaDatos(Object.assign(blank(),d))===huellaDatos()){aplicaNube(d);if(mio||o.tomar)return subirAhora(g);return}
+  if(!hayDatos()&&s.v===undefined&&!o.tomar){if(!hayModal())ofrecerCopia(d);return}
+  if(mio){if(cambios||o.subir)return subirAhora(g);if(r.v!==s.v&&s.v===undefined)aplicaNube(d);return}
+  if(cambios&&(!s.dueno||s.dueno===yo())){if(!hayModal())ofrecerCual(d);return}
+  if(r.v!==s.v||r.dueno!==s.dueno||huellaDatos()!==s.h)aplicaNube(d);
+  if(o.tomar||(!r.dueno&&o.subir))return subirAhora(g);return}
+ if(o.tomar||(hayDatos()&&(!r.dueno||mio)))return subirAhora(g);
+ if(r.dueno&&!mio){if(cambios&&s.dueno===yo()){if(!hayModal())ofrecerCual(d);return}anotaSync({dueno:r.dueno,nombre:r.nombre||''});render()}};
+ const p=cola.then(paso);cola=p.catch(()=>{});return p}
+async function cambiarAqui(){try{await sincronizar({tomar:true});render();if(!soloVer())toast('Listo: ahora se anota en este equipo.')}catch(e){toast('Necesitas internet para cambiar de equipo.',true)}}
+// Revisa Drive sola: al abrir, al volver y cada minuto.
+function revisarEquipos(){if(conexion()&&!document.hidden&&!hayModal()&&!/INPUT|TEXTAREA/.test(document.activeElement&&document.activeElement.tagName))sincronizar().catch(()=>{})}
 const anioHoy=()=>new Date().getFullYear(),anioPendiente=()=>S.anio<anioHoy(),delAnio=y=>x=>+x.fecha.slice(0,4)===y;
 const copiaAnual=()=>JSON.stringify({...S,cfg:{...S.cfg,pin:''}});
 const huella=t=>{let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;return t.length+'-'+h};
@@ -178,7 +220,7 @@ function reiniciarAnios(){while(S.anio<anioHoy()){const y=S.anio,vs=S.ventas.fil
   S.reflexion={};if(meta>0)S.avisos.push('Año '+y+' cerrado: la meta quedó en '+money(meta)+'. Ese ahorro es del niño: decidan juntos dónde guardarlo.');S.anio++}
  localStorage.removeItem(UNDO);localStorage.removeItem('mpe_anual');save()}
 let cerrando=false;
-async function revisarAnio(){if(!anioPendiente()||cerrando)return;if(!hayDatos()){S.anio=anioHoy();save();render();return}if(!conexion())return;
+async function revisarAnio(){if(!anioPendiente()||cerrando||soloVer())return;if(!hayDatos()){S.anio=anioHoy();save();render();return}if(!conexion())return;
  cerrando=true;try{const datos=JSON.parse(copiaAnual()),r=await enDrive(conexion(),'guardarAnual',{anio:S.anio,datos});
   if(JSON.stringify(r.datos)!==JSON.stringify(datos))fail('La copia de Drive no coincide.');
   reiniciarAnios();anotaConexion({error:''});render();toast('¡Año nuevo! La copia del año quedó comprobada en Drive.')}
@@ -525,7 +567,7 @@ function grafico(p,hasta){
 const movs=c=>hist(S.movs.filter(m=>m.cuenta===c).map(m=>[m.fecha+' · '+esc(m.nota),money(m.valor)]),'Movimientos');
 function simula(cu,m){const p=Math.ceil(cu/(1-m/100)/50)*50;return `<div class="card green">Precio sugerido para ganar ${m}%: <b>${money(p)}</b><br><small>Hacer uno cuesta ${money(cu)}. Margen real ${p?((p-cu)/p*100).toFixed(1):0}%.</small></div>`}
 
-function render(){$id('app').innerHTML=(VIEWS[V]||VIEWS.inicio)()}
+function render(){$id('app').innerHTML=(soloVer()?`<div class="card gold">👀 <b>Aquí solo se mira.</b> Se está anotando en ${esc(leeSync().nombre||'otro equipo')}.${btn('usarAqui','✏️ Anotar en este equipo','g wide')}</div>`:'')+(VIEWS[V]||VIEWS.inicio)()}
 
 /* ---------- acciones ---------- */
 let tt;function toast(m,bad){const t=$id('toast');t.textContent=m;t.className=bad?'bad':'';t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',4000)}
@@ -563,7 +605,10 @@ function pedirAbono(v){
  if(v>S.caja)fail('En tu caja hay '+money(S.caja)+'. Primero anota el dinero de tus ventas.');
  solicita('abono','d',(v===deuda()?'Pagué todo: ':'Aboné ')+money(v),{v})}
 
+// Lo único que se puede tocar cuando este equipo solo mira.
+const PERMITIDO_MIRANDO=new Set(['leer','entrar','salir','crearClave','conectar','desconectar','traer','usarAqui','imprimir','exportar','copiaAnio']);
 const A={
+usarAqui:()=>preguntar('<b>¿Anotar desde ahora en este equipo?</b><div>Los otros quedarán solo para mirar.</div>',()=>{cerrarModal();cambiarAqui()}),
 hice:id=>anotar(id),
 quedan:id=>anotar(id),
 cobrar:()=>{const v=val('cobro');hacer(()=>{cobrar(v);return 'Dinero anotado.'},'Anotar dinero: '+v)},
@@ -606,10 +651,10 @@ reflexion:()=>{const r={r1:val('r1'),r2:val('r2'),r3:val('r3')};hacer(()=>{S.ref
 imprimir:()=>window.print(),
 crearClave:()=>{const a=val('pin1'),b=val('pin2');if(!claveValida(a))return toast('Usa de 4 a 8 números, distintos de 1234.',true);if(a!==b)return toast('Las dos claves no son iguales.',true);S.cfg.pin=a;if(val('nac1'))S.cfg.nac=val('nac1');save();adulto=true;sub='avisos';render();toast('Clave creada.')},
 conectar:async()=>{const g={url:val('gurl'),clave:val('gclave')};if(!URL_OK.test(g.url))return toast('La dirección debe ser de script.google.com y terminar en /exec.',true);if(!g.clave)return toast('Falta la clave.',true);
- try{await enDrive(g,'probar')}catch(e){return toast(e.message,true)}localStorage.setItem(GKEY,JSON.stringify(g));if(hayDatos())try{await subirDrive()}catch(e){}const i=S.avisos.indexOf(AVISO_COPIA);if(i>=0){S.avisos.splice(i,1);save()}render();toast('¡Google Drive conectado!')},
-subir:async()=>{try{if(hayDatos()){await subirDrive();toast('Guardado en Drive.')}else{await enDrive(conexion(),'probar');toast('Google Drive responde bien. Aún no hay datos que guardar.')}}catch(e){toast(e.message,true)}render()},
-traer:async()=>{let r;try{r=await enDrive(conexion(),'traer')}catch(e){return toast(e.message,true)}const d=r.datos;if(!d||!d.cfg||!d.insumos||!Array.isArray(d.solicitudes))return toast('La copia de Drive no sirve.',true);confirma('¿Reemplazar todo por la copia de Drive?',()=>{const pin=S.cfg.pin;S=Object.assign(blank(),d);S.cfg.pin=pin})},
-desconectar:()=>preguntar('<b>¿Desconectar Google Drive?</b>',()=>{cerrarModal();localStorage.removeItem(GKEY);render()}),
+ try{await enDrive(g,'probar')}catch(e){return toast(e.message,true)}localStorage.setItem(GKEY,JSON.stringify(g));localStorage.removeItem('mpe_sync');const i=S.avisos.indexOf(AVISO_COPIA);if(i>=0){S.avisos.splice(i,1);save()}render();toast('¡Google Drive conectado!');try{await sincronizar({subir:true})}catch(e){}},
+subir:async()=>{try{if(soloVer())fail(AVISO_MIRAR);if(hayDatos()){await subirDrive();toast('Guardado en Drive.')}else{await enDrive(conexion(),'probar');toast('Google Drive responde bien. Aún no hay datos que guardar.')}}catch(e){toast(e.message,true)}render()},
+traer:async()=>{let r;try{r=await enDrive(conexion(),'traer')}catch(e){return toast(e.message,true)}const d=r.datos;if(!d||!d.cfg||!d.insumos||!Array.isArray(d.solicitudes))return toast('La copia de Drive no sirve.',true);preguntar('<b>¿Reemplazar todo por la copia de Drive?</b>',()=>{cerrarModal();aplicaNube(d);toast('Copia traída de Drive.')})},
+desconectar:()=>preguntar('<b>¿Desconectar Google Drive?</b>',()=>{cerrarModal();localStorage.removeItem(GKEY);localStorage.removeItem('mpe_sync');render()}),
 reintentarAnio:async()=>{await revisarAnio();if(anioPendiente())toast('Todavía no se pudo. No se reinició nada.',true)},
 copiaAnio:()=>{const t=copiaAnual(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'application/json'}));a.download='mi-empresa-cierre-'+S.anio+'.json';a.click();localStorage.setItem('mpe_anual',JSON.stringify({anio:S.anio,huella:huella(t)}));toast('Copia guardada en Descargas. Ahora haz el paso 2.')},
 comprobarAnio:()=>{const f=$id('fanio').files[0];if(!f)return toast('Elige el archivo de la copia.',true);f.text().then(t=>{let c;try{c=JSON.parse(localStorage.getItem('mpe_anual'))}catch(e){}if(!c||c.anio!==S.anio)return toast('Primero guarda la copia (paso 1).',true);if(huella(t)!==c.huella)return toast('Ese no es el archivo que acabas de guardar. No se reinició nada.',true);
@@ -630,16 +675,21 @@ ejemplo:()=>confirma('¿Reemplazar los datos por un ejemplo?',()=>{const pin=S.c
 };
 
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){V=g.dataset.go;sub=g.dataset.p||'';if(V!=='adulto')adulto=false;render();revisarAnio();if(!g.dataset.p)scrollTo(0,0);return}
- const a=e.target.closest('[data-a]');if(a)A[a.dataset.a](a.dataset.p)});
+ const a=e.target.closest('[data-a]');if(a){if(soloVer()&&!PERMITIDO_MIRANDO.has(a.dataset.a))return toast(AVISO_MIRAR,true);A[a.dataset.a](a.dataset.p)}});
 document.addEventListener('input',e=>{const t=e.target;
  if(t.dataset.live){const k=t.dataset.live;if(t.id==='c_'+k)t.dataset.tocado=t.value===''?'':1;revisar(k)}});
-document.addEventListener('change',e=>{const k=e.target.dataset.check;if(!k)return;const s=sabor(sub)||S.sabores[0],i=s.checks.indexOf(k);
+document.addEventListener('change',e=>{const k=e.target.dataset.check;if(!k)return;if(soloVer()){render();return toast(AVISO_MIRAR,true)}const s=sabor(sub)||S.sabores[0],i=s.checks.indexOf(k);
  if(e.target.checked&&i<0)s.checks.push(k);if(!e.target.checked&&i>=0)s.checks.splice(i,1);save();render()});
 S=load();save();render();
-addEventListener('online',()=>{programarDrive();programarCorreo();revisarAnio()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();revisarAnio()}});
+addEventListener('online',()=>{programarDrive();programarCorreo();revisarAnio();revisarEquipos()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();revisarAnio();revisarEquipos()}});
+setInterval(revisarEquipos,60000);
 revisarAnio();
 programarCorreo();
+revisarEquipos();
+// Equipo nuevo: se pregunta una sola vez si ya hay una cuenta.
+if(!conexion()&&!hayDatos()&&!S.cfg.pin&&!localStorage.getItem('mpe_pregunto')){localStorage.setItem('mpe_pregunto','1');
+ elegir('<b>¿Ya usas Mi primera empresa en otro equipo?</b><div>Un adulto puede conectarlo para traer tu copia de Drive.</div>',[['Sí, traer mi copia',()=>{V='adulto';sub='';render();toast('Crea la clave de este equipo y luego conecta Drive en «Datos».')}],['No, es la primera vez',()=>{},'s']])}
 // Pide al aparato que no borre los datos y permite abrirla sin internet.
 if('serviceWorker' in navigator&&!EN_GOOGLE())navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
