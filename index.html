@@ -451,7 +451,7 @@ inicio(){const n=S.solicitudes.length+S.avisos.length+pendientesLogro().length+(
  const t=(go,c,n)=>`<button class="tile ${c}" data-go="${go}">${arte(go)}<span>${n}</span></button>`;
  return head('Mi primera empresa')+`<div class="guia">${mascota()}<div class="globo" id="dice">${dice}</div></div>
  <div class="grid2">${stat('wallet','En mi caja',money(S.caja),'green')}${stat('hand','Debo',money(debo()),'gold')}</div>
- ${n?`<button class="alerta" data-go="adulto">🔔 Avisos para un adulto: ${n}</button>`:''}
+ <button class="${n?'alerta':'s wide'}" data-go="adulto">${n?'🔔 Adulto aquí · avisos: '+n:'🔑 Adulto aquí'}</button>
  <div class="grid">${t('fabrica','t1','Mi fábrica')}${t('recetas','t2','Mis recetas')}${t('compras','t3','Mis compras')}${t('dinero','t4','Mi dinero')}${t('ahorros','t5','Mis ahorros')}${t('premios','t6','Mis premios')}${t('empresa','t7','Mi empresa')}${t('adulto','t8','Soy adulto')}</div>${botonUndo()}`},
 
 fabrica(){const w=monday(),g=S.semanas[w],ab=abierta(),filas=g?g.filas:resumenSemana(w);
