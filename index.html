@@ -693,6 +693,13 @@ function terminaRecorrido(){paso=-1;altavoz.pause();porDecir=[];const g=$id('gui
 // Equipo nuevo: se pregunta una sola vez si ya hay una cuenta.
 function ofreceOtroEquipo(){if(conexion()||hayDatos()||S.cfg.pin||localStorage.getItem('mpe_pregunto'))return;localStorage.setItem('mpe_pregunto','1');
  elegir('<b>¿Ya usas Mi primera empresa en otro equipo?</b><div>Un adulto puede conectarlo para traer tu copia de Drive.</div>',[['Sí, traer mi copia',()=>{V='adulto';sub='';render();toast('Crea la clave de este equipo y luego conecta Drive en «Datos».')}],['No, es la primera vez',()=>{V='adulto';sub='';render();toast('Ahora un adulto crea la clave.')},'s']])}
+// Deja este equipo como recién descargado, menos la clave, la fecha de nacimiento y Drive. La copia de Drive no se toca.
+let recargar=()=>{if(EN_GOOGLE()){V='inicio';sub='';render();preguntaQuien()}else location.reload()};
+const SE_QUEDA=['mpe_google','mpe_gurl','mpe_equipo','mpe_sync'];
+function borrarTodo(){clearTimeout(tDrive);clearTimeout(tCorreo);const mirando=soloVer(),{pin,nac}=S.cfg;
+ Object.keys(localStorage).filter(k=>k.startsWith('mpe')&&!SE_QUEDA.includes(k)).forEach(k=>localStorage.removeItem(k));S=blank();Object.assign(S.cfg,{pin,nac});localStorage.setItem(KEY,JSON.stringify(S));carro={};adulto=false;V='inicio';sub='';
+ // Así la copia vieja de Drive no vuelve sola: la reemplaza lo primero que se anote.
+ if(conexion()&&!mirando)anotaSync({dueno:yo(),nombre:nombreEquipo(),v:leeSync().v||0,h:huellaDatos()});recargar()}
 // Lo único que se puede tocar cuando este equipo solo mira.
 const PERMITIDO_MIRANDO=new Set(['recorrido','leer','entrar','salir','crearClave','conectar','desconectar','traer','usarAqui','imprimir','exportar','copiaAnio']);
 const A={
@@ -760,7 +767,7 @@ perdida:()=>{const s=radio('ls'),n=val('ln'),m=val('lm');hacer(()=>perder(s,n,m)
 diferencia:()=>confirma('¿Registrar '+money(S.porCobrar)+' como dinero faltante?',()=>{S.perdidas.push({fecha:iso(),sabor:'',n:0,costo:S.porCobrar,motivo:'Faltante de caja'});S.porCobrar=0}),
 exportar:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='mi-empresa-'+iso()+'.json';a.click();localStorage.setItem('mpe_copia',iso());const i=S.avisos.indexOf(AVISO_COPIA);if(i>=0)S.avisos.splice(i,1);save();render();toast('Copia guardada en Descargas. Súbela a tu Drive.')},
 restaurar:()=>{const f=$id('rest').files[0];if(!f)return toast('Elige el archivo.',true);f.text().then(t=>confirma('¿Reemplazar todo por esta copia?',()=>{let d;try{d=JSON.parse(t)}catch(e){fail('El archivo no sirve.')}if(!d||!d.cfg||!d.insumos||!Array.isArray(d.solicitudes))fail('El archivo no sirve.');const pin=S.cfg.pin;S=d;S.cfg.pin=pin}))},
-cero:()=>confirma('¿Borrar todo y empezar en cero?',()=>{const{pin,nac}=S.cfg;S=blank();Object.assign(S.cfg,{pin,nac});carro={}}),
+cero:()=>preguntar('<b>¿Borrar todo y empezar en cero?</b>',()=>{cerrarModal();borrarTodo()}),
 ejemplo:()=>confirma('¿Reemplazar los datos por un ejemplo?',()=>{const pin=S.cfg.pin;S=demo();S.cfg.pin=pin})
 };
 
