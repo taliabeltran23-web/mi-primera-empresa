@@ -390,8 +390,10 @@ function cerrarSemana(){
 
 function semanasDelMes(ym){const l=[];for(let d=monday(ym+'-01');d<=addDays(ym+'-28',7);d=addDays(d,7))if(addDays(d,6).slice(0,7)===ym&&!S.descansos.includes(d))l.push(d);return l}
 const completas=ym=>semanasDelMes(ym).filter(d=>(S.misiones[d]||[]).length>=5).length;
-const metaMes=ym=>Math.min(3,semanasDelMes(ym).length);
-function mesGanado(ym){return metaMes(ym)>0&&completas(ym)>=metaMes(ym)}
+// Siempre 3 semanas, tenga el mes 4 o 5. Una semana es del mes en el que cae su domingo.
+const metaMes=()=>3;
+const domingosDelMes=ym=>{let n=0;for(let x=monday(ym+'-01');x<=addDays(ym+'-28',7);x=addDays(x,7))if(addDays(x,6).slice(0,7)===ym)n++;return n};
+function mesGanado(ym){return completas(ym)>=metaMes()}
 const mesesGanados=y=>S.premios.filter(p=>p.tipo==='Cena'&&p.id.startsWith('C-'+y+'-')).length;
 
 // Revisa este año y el anterior, para que diciembre no se pierda al cambiar de año.
@@ -535,7 +537,7 @@ premios(){const s=sub||'misiones',c=chips([['misiones','Misiones'],['insignias',
  premiosDelMes();
  if(s==='misiones'){const ok=S.misiones[w]||[],m=S.marcadas[w]||[];return head('Mis premios')+c+
   `<div class="card">${MISIONES.map(([t,d,i],k)=>`<div class="row"><span style="display:flex;gap:10px;align-items:center">${icon(i,'#3378D0')}<span><b>${t}</b><br><small>${d}${k===0||k===4?' · se marca solo':''}</small></span></span>${ok.includes(k)?'<b style="color:var(--green)">✓ +$1.000</b>':m.includes(k)?`<span>⏳ ${btn('validarMision','Validar (adulto)','o',k)}</span>`:btn('marcar','Ya lo hice','g',k)}</div>`).join('')}</div>
-  <div class="card green"><b>Mi lista de esta semana · ${ok.length} de 5</b><div><small>Cada ✓ vale $1.000. Se hace una vez por semana.</small></div><span class="big">${money(ok.length*1000)}</span>${bar(ok.length,5)}</div>${btn('descanso',S.descansos.includes(w)?'Quitar descanso (adulto)':'Semana de descanso (adulto)','s wide')}`}
+  <div class="card green"><b>Mis tareas de esta semana: ${ok.length} de 5</b><div><small>Cada ✓ vale $1.000. Se hace una vez por semana.</small></div><span class="big">${money(ok.length*1000)}</span>${bar(ok.length,5)}</div>${btn('descanso',S.descansos.includes(w)?'Quitar descanso (adulto)':'Semana de descanso (adulto)','s wide')}`}
  if(s==='premios'){const libres=S.premios.filter(p=>p.estado==='pendiente'&&p.tipo!=='Cena'),DEST={futuro:'18 años',anual:'meta del año',empresa:'crecer mi negocio'};return head('Mis premios','¿Qué hago con mi premio?')+c+
   `<div class="card purple" style="text-align:center">${arte('premios').replace('<svg','<svg width="90" height="90"')}<div>Premios por decidir</div><span class="big">${money(sum(libres,p=>p.monto))}</span></div>`+
   (S.premios.length?[...S.premios].reverse().map(p=>`<div class="card"><div class="row"><span><b>${esc(p.motivo)}</b><br><small>${p.tipo} · ${p.fecha}</small></span><span class="big">${money(p.monto)}</span></div>${p.estado==='ahorrado'?`<b style="color:var(--green)">🐷 Lo guardé en ${DEST[p.destino]}</b>`:p.estado==='usado'?`<b>🛍️ ${p.destino?'Gasté en '+esc(p.destino):'Entregado'}</b>`:esperando('bono',p.id)?'<b>⏳ Un adulto ya sabe que quiero gastarlo</b>':p.tipo==='Cena'?btn('usar','Entregado (adulto)','s wide',p.id):`<div class="grid2">${btn('gastarBono','🛍️ Gastarlo','o',p.id)}${btn('ahorrarBono','🐷 Ahorrarlo','g',p.id)}</div>`}</div>`).join(''):'<div class="card">Todavía no hay premios. ¡Tú puedes!</div>')}
@@ -543,7 +545,7 @@ premios(){const s=sub||'misiones',c=chips([['misiones','Misiones'],['insignias',
  const y=new Date().getFullYear(),MES=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
  return head('Mis premios',BADGES.filter(b=>on(b[0])).length+' de 24 insignias')+c+
  `<div class="grid">${BADGES.map(([id,n,cond,sym,col])=>{const o=on(id),p=S.premios.find(p=>p.id===id);return `<div class="card medal ${o?'':'off'}">${medal(sym,p&&p.estado==='usado'?'#27894F':col,o)}<b>${n}</b><small>${cond}</small>${o&&!S.validadas[id]?btn('validarLogro','Validar (adulto)','o',id):`<small>${o?'✓ Confirmada':'Bloqueada'}</small>`}</div>`}).join('')}</div>
- <div class="card"><b>Empresario constante ${y}</b><div>Gana el mes: <b>3 semanas con tu lista completa</b> (5 de 5). Premio: una cena.</div><div><b>Este mes llevas ${completas(iso().slice(0,7))} de ${metaMes(iso().slice(0,7))}.</b></div><div class="grid">${MES.map((m,i)=>{const o=S.premios.some(p=>p.id==='C-'+y+'-'+String(i+1).padStart(2,'0'));return `<div class="medal ${o?'gold':'off'}" style="border-radius:12px">${medal('food','#D69B22',o)}<b>${m}</b></div>`}).join('')}</div></div>
+ <div class="card"><b>Empresario constante ${y}</b><div>Para ganar el mes: <b>3 semanas</b> haciendo tus <b>5 tareas</b>. Premio: una cena.</div><div>Este mes tiene ${domingosDelMes(iso().slice(0,7))} semanas. <b>Llevas ${completas(iso().slice(0,7))} de 3.</b></div><div class="grid">${MES.map((m,i)=>{const o=S.premios.some(p=>p.id==='C-'+y+'-'+String(i+1).padStart(2,'0'));return `<div class="medal ${o?'gold':'off'}" style="border-radius:12px">${medal('food','#D69B22',o)}<b>${m}</b></div>`}).join('')}</div></div>
  <div class="card medal" style="background:var(--navy);color:#fff">${medal('cup','#D69B22',S.premios.some(p=>p.tipo==='Anual'))}<b>Empresario del año · $100.000</b><small>Gana 9 meses del año. Llevas ${mesesGanados(y)}. Llega solo el 1 de enero.</small></div>`},
 
 empresa(){const s=sub||'negocios',c=chips([['negocios','Mis negocios'],['anio','Mi año'],['recuerdos','Recuerdos']],s);
