@@ -177,7 +177,8 @@ const anotaSync=c=>localStorage.setItem('mpe_sync',JSON.stringify({...leeSync(),
 const soloVer=()=>{const s=leeSync();return !!(conexion()&&s.dueno&&s.dueno!==yo())};
 function huellaDatos(d=S){const x={...d,cfg:{...d.cfg,pin:''}};delete x.sync;return huella(JSON.stringify(x))}
 const conContenido=d=>!!d&&['lotes','compras','solicitudes','creditos','recuerdos'].some(k=>d[k]&&d[k].length);
-async function leeNube(g){try{const d=(await enDrive(g,'traer')).datos;return d&&d.cfg&&d.insumos&&Array.isArray(d.solicitudes)?d:null}catch(e){if(/no hay copia/i.test(e.message))return null;throw e}}
+let respuestas=[];
+async function leeNube(g){respuestas=[];try{const x=await enDrive(g,'traer'),d=x.datos;respuestas=x.decisiones||[];return d&&d.cfg&&d.insumos&&Array.isArray(d.solicitudes)?d:null}catch(e){if(/no hay copia/i.test(e.message))return null;throw e}}
 // Pone en este equipo lo que está en Drive. La clave de adulto es la de cada equipo.
 function aplicaNube(d){const pin=S.cfg.pin,s=d.sync||{};S=Object.assign(blank(),d);S.cfg.pin=pin;S.demo=false;
  localStorage.setItem(KEY,JSON.stringify(S));localStorage.removeItem(UNDO);
@@ -204,7 +205,21 @@ function sincronizar(o={}){const paso=async()=>{const g=conexion();if(!g||S.demo
   if(o.tomar||(!r.dueno&&o.subir))return subirAhora(g);return}
  if(o.tomar||(hayDatos()&&(!r.dueno||mio)))return subirAhora(g);
  if(r.dueno&&!mio){if(cambios&&s.dueno===yo()){if(!hayModal())ofrecerCual(d);return}anotaSync({dueno:r.dueno,nombre:r.nombre||''});render()}};
- const p=cola.then(paso);cola=p.catch(()=>{});return p}
+ const p=cola.then(async()=>{respuestas=[];await paso();const g=conexion();if(g&&!soloVer()&&!hayModal()&&aplicaRespuestas())await subirAhora(g)});cola=p.catch(()=>{});return p}
+// Lo que el adulto contestó desde otro equipo, mientras este anotaba.
+function aplicaRespuestas(){let hechas=0;const fallidas=JSON.parse(localStorage.getItem('mpe_fallidas')||'[]');
+ respuestas.forEach(d=>{const pedido=d.tipo!=='logro'&&S.solicitudes.find(x=>x.id===d.id),logroPend=d.tipo==='logro'&&pendientesLogro().some(x=>x[0]===d.id);
+  if(!(pedido||logroPend)||Date.now()-d.t>7*864e5||fallidas.includes(d.id+d.t))return;const antes=JSON.stringify(S),texto=pedido?pedido.texto:'una insignia';
+  try{pedido?resolver(d.id,!!d.si):validarLogro(d.id);hechas++;toast('Un adulto '+(d.si?'aprobó: ':'rechazó: ')+texto)}
+  catch(e){S=JSON.parse(antes);S.avisos.push('No se pudo aprobar «'+texto+'»: '+e.message);fallidas.push(d.id+d.t);localStorage.setItem('mpe_fallidas',JSON.stringify(fallidas.slice(-40)));hechas++}});
+ if(hechas){localStorage.setItem(KEY,JSON.stringify(S));render()}return hechas>0}
+// Desde un equipo que solo mira: se manda la respuesta y el otro la aplica.
+const enviadas=()=>{try{return JSON.parse(localStorage.getItem('mpe_enviadas'))||[]}catch(e){return[]}};
+function responder(a,id){const tipo=a==='validarLogro'?'logro':'pedido',si=a!=='no',x=S.solicitudes.find(s=>s.id===id);
+ if(sinClave()||!adulto)return toast(AVISO_MIRAR,true);
+ preguntar(`<b>${si?'¿Aprobar':'¿Rechazar'}${x?': '+esc(x.texto):' la insignia'}?</b>`,async()=>{cerrarModal();
+  try{await enDrive(conexion(),'decidir',{id,tipo,si});localStorage.setItem('mpe_enviadas',JSON.stringify([...enviadas(),id].slice(-60)));render();toast('Enviado. Se aplica cuando '+(leeSync().nombre||'el otro equipo')+' tenga la app abierta.')}
+  catch(e){toast('No se pudo enviar. Revisa el internet.',true)}})}
 async function cambiarAqui(){try{await sincronizar({tomar:true});render();if(!soloVer())toast('Listo: ahora se anota en este equipo.')}catch(e){toast('Necesitas internet para cambiar de equipo.',true)}}
 // Revisa Drive sola: al abrir, al volver y cada minuto.
 function revisarEquipos(){if(conexion()&&!document.hidden&&!hayModal()&&!/INPUT|TEXTAREA/.test(document.activeElement&&document.activeElement.tagName))sincronizar().catch(()=>{})}
@@ -536,7 +551,7 @@ adulto(){const c=S.cfg;
  const pl=pendientesLogro(),s=sub||'avisos';
  const top=head('Panel del adulto')+chips([['avisos','🔔 Avisos ('+(S.solicitudes.length+S.avisos.length+pl.length)+')'],['reglas','Reglas y recetas'],['datos','Datos']],s);
  if(s==='avisos')return top+tarjetaAnio()+(S.solicitudes.length+S.avisos.length+pl.length||anioPendiente()?'':'<div class="card">No hay nada pendiente.</div>')+S.avisos.map((a,i)=>`<div class="card blue">${esc(a)}${a===AVISO_COPIA?btn('exportar','💾 Guardar copia ahora','g wide'):''}${btn('visto','Visto','s wide',i)}</div>`).join('')+
-  S.solicitudes.map(x=>`<div class="card"><b>${esc(x.texto)}</b><div><small>${x.fecha}</small></div><div class="grid2">${btn('no','No','s',x.id)}${btn('si','Aprobar','g',x.id)}</div></div>`).join('')+
+  S.solicitudes.map(x=>`<div class="card"><b>${esc(x.texto)}</b><div><small>${x.fecha}</small></div>${soloVer()&&enviadas().includes(x.id)?'<div><b>⏳ Respuesta enviada</b></div>':`<div class="grid2">${btn('no','No','s',x.id)}${btn('si','Aprobar','g',x.id)}</div>`}</div>`).join('')+
   pl.map(([b,n,d])=>`<div class="card"><b>Insignia ganada: ${n}</b><div><small>${d}</small></div>${btn('validarLogro','Confirmar y dar premio','o wide',b)}</div>`).join('')+
   (S.porCobrar?`<div class="card">Hay ${money(S.porCobrar)} de ventas sin entregar.${btn('diferencia','Registrar como faltante','s wide')}</div>`:'');
  if(s==='reglas')return top+`<div class="card"><b>Reglas</b>${campos.map(([k,t])=>inp('k_'+k,t,c[k])).join('')}<label for="k_nac">Fecha de nacimiento</label><input id="k_nac" type="date" value="${c.nac}"><label for="k_pin">Cambiar clave (déjalo vacío para no cambiarla)</label><input id="k_pin" type="password" inputmode="numeric" autocomplete="off">${btn('cfg','Guardar reglas','g wide')}</div>
@@ -675,7 +690,7 @@ ejemplo:()=>confirma('¿Reemplazar los datos por un ejemplo?',()=>{const pin=S.c
 };
 
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){V=g.dataset.go;sub=g.dataset.p||'';if(V!=='adulto')adulto=false;render();revisarAnio();if(!g.dataset.p)scrollTo(0,0);return}
- const a=e.target.closest('[data-a]');if(a){if(soloVer()&&!PERMITIDO_MIRANDO.has(a.dataset.a))return toast(AVISO_MIRAR,true);A[a.dataset.a](a.dataset.p)}});
+ const a=e.target.closest('[data-a]');if(a){if(soloVer()&&['si','no','validarLogro'].includes(a.dataset.a))return responder(a.dataset.a,a.dataset.p);if(soloVer()&&!PERMITIDO_MIRANDO.has(a.dataset.a))return toast(AVISO_MIRAR,true);A[a.dataset.a](a.dataset.p)}});
 document.addEventListener('input',e=>{const t=e.target;
  if(t.dataset.live){const k=t.dataset.live;if(t.id==='c_'+k)t.dataset.tocado=t.value===''?'':1;revisar(k)}});
 document.addEventListener('change',e=>{const k=e.target.dataset.check;if(!k)return;if(soloVer()){render();return toast(AVISO_MIRAR,true)}const s=sabor(sub)||S.sabores[0],i=s.checks.indexOf(k);
