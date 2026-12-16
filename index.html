@@ -75,6 +75,7 @@ button:disabled{background:#c5ccd8!important;color:#5d687c;cursor:not-allowed;bo
 .cuentas td,.cuentas th{padding:12px 6px;font-size:19px}.cuentas td:last-child{white-space:nowrap}.cuentas tr.total td{background:#e0f5e6;font-weight:800;font-size:23px}
 .cara{background:#fff;padding:8px}.cara svg{width:100%;height:auto;border-radius:22px;display:block}.cara span{display:block;font-size:20px;color:#17376A;padding-top:6px}
 #guia{position:fixed;inset:0;z-index:70}.guiabox{position:fixed;left:8px;right:8px;bottom:8px;max-width:520px;margin:auto;background:#fff;color:#17376A;border-radius:20px;padding:14px;font-size:20px;font-weight:800;text-align:center;box-shadow:0 0 0 3px #ffd166;z-index:80}
+.guiabotones{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.guiabox button:disabled{opacity:.4}
 .guiado{position:relative;z-index:60;box-shadow:0 0 0 6px #ffd166,0 0 0 100vmax rgba(10,20,40,.55)!important}
 </style>
 </head>
@@ -643,20 +644,20 @@ function felicitaciones(a,que){const n=o=>Object.keys(o||{}).length,l=[];
  return l}
 function preguntaQuien(){$id('mbox').innerHTML='<b style="font-size:22px">¿Eres niña o eres niño?</b><div class="grid2">'+['nina','nino'].map(q=>`<button class="cara" data-q="${q}">${CARAS[q]}<span>${q==='nina'?'Niña':'Niño'}</span></button>`).join('')+'</div><button class="s wide" data-q="">🔊 Escuchar</button>';$id('modal').style.display='flex';
  $id('mbox').querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const q=b.dataset.q;if(!q)return suena('nina','elige');localStorage.setItem('mpe_quien',q);cerrarModal();recorrido()});suena('nina','elige')}
-// Recorrido: enseña cada botón en el inicio y luego abre su pantalla, como una película.
+// Recorrido: enseña cada botón en el inicio y luego abre su pantalla. Solo avanza cuando se toca un botón.
 const PARTES=['fabrica','recetas','compras','dinero','ahorros','premios','empresa'];
 const PASOS=[['inicio','header','hola'],...PARTES.flatMap(p=>[['inicio',`.tile[data-go="${p}"]`,null],[p,'header',p]]),['inicio','.tile[data-go="adulto"]','adulto'],['inicio','header [data-a="leer"]','bocina'],['inicio','header','fin']];
-let paso=-1,tPaso;const guiando=()=>paso>=0;
+let paso=-1;const guiando=()=>paso>=0;
 function recorrido(){paso=0;V='inicio';sub='';adulto=false;muestraPaso()}
-function muestraPaso(){clearTimeout(tPaso);if(paso>=PASOS.length)return terminaRecorrido();const[v,sel,k]=PASOS[paso];
+function muestraPaso(){if(paso>=PASOS.length)return terminaRecorrido();const[v,sel,k]=PASOS[paso];
  V=v;sub='';render();let g=$id('guia');if(!g){g=document.createElement('div');g.id='guia';document.body.append(g)}
  const e=document.querySelector('#app '+sel);if(e){e.classList.add('guiado');e.scrollIntoView({block:sel==='header'?'start':'center'})}
- g.innerHTML=`<div class="guiabox">${k?`<div>${frase(k)}</div>`:'<div>👆</div>'}<div class="grid2"><button class="s" id="gsal">Saltar</button><button class="g" id="gsig">Siguiente ▶</button></div></div>`;
- $id('gsal').onclick=terminaRecorrido;$id('gsig').onclick=avanza;
- if(!k){tPaso=setTimeout(avanza,900);return}
- decir(k);altavoz.onended=()=>{clearTimeout(tPaso);tPaso=setTimeout(avanza,900)};tPaso=setTimeout(avanza,11000)}
+ g.innerHTML=`<div class="guiabox"><div>${k?frase(k):'👆 '+(e?e.textContent.trim():'')}</div><div class="guiabotones"><button class="s" id="gant"${paso?'':' disabled'}>◀ Atrás</button><button class="g" id="gsig">${paso===PASOS.length-1?'Terminar ✔':'Siguiente ▶'}</button></div><button class="s wide" id="gsal">✕ Salir</button></div>`;
+ $id('gsal').onclick=terminaRecorrido;$id('gsig').onclick=avanza;$id('gant').onclick=atras;
+ if(k)decir(k);else{porDecir=[];altavoz.pause()}}
 function avanza(){if(!guiando())return;paso++;muestraPaso()}
-function terminaRecorrido(){clearTimeout(tPaso);paso=-1;altavoz.pause();porDecir=[];const g=$id('guia');if(g)g.remove();V='inicio';sub='';render();scrollTo(0,0);ofreceOtroEquipo()}
+function atras(){if(paso<1)return;paso--;muestraPaso()}
+function terminaRecorrido(){paso=-1;altavoz.pause();porDecir=[];const g=$id('guia');if(g)g.remove();V='inicio';sub='';render();scrollTo(0,0);ofreceOtroEquipo()}
 // Equipo nuevo: se pregunta una sola vez si ya hay una cuenta.
 function ofreceOtroEquipo(){if(conexion()||hayDatos()||S.cfg.pin||localStorage.getItem('mpe_pregunto'))return;localStorage.setItem('mpe_pregunto','1');
  elegir('<b>¿Ya usas Mi primera empresa en otro equipo?</b><div>Un adulto puede conectarlo para traer tu copia de Drive.</div>',[['Sí, traer mi copia',()=>{V='adulto';sub='';render();toast('Crea la clave de este equipo y luego conecta Drive en «Datos».')}],['No, es la primera vez',()=>{},'s']])}
