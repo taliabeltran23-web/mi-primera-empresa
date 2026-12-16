@@ -416,7 +416,6 @@ const mesesGanados=y=>S.premios.filter(p=>p.tipo==='Cena'&&p.id.startsWith('C-'+
 // Revisa este año y el anterior, para que diciembre no se pierda al cambiar de año.
 function premiosDelMes(guarda=true){const y=new Date().getFullYear(),antes=S.premios.length;
  [y-1,y].forEach(a=>{for(let m=1;m<=12;m++){const ym=a+'-'+String(m).padStart(2,'0');if(mesGanado(ym))premio('C-'+ym,'Cena','Empresario constante '+ym,S.cfg.cena)}});
- Object.keys(S.anios).forEach(a=>{if(mesesGanados(a)>=9)premio('A-'+a,'Anual','Empresario del año '+a,100000)});
  if(guarda&&S.premios.length>antes)save()}
 /* Interés compuesto de cada ahorro, calculado día a día según su fecha. */
 const conInteres=(v,desde,hasta=iso())=>v*Math.pow(1+S.cfg.tasa/100,Math.max(0,(fecha(hasta)-fecha(desde))/864e5)/365);
@@ -563,7 +562,7 @@ premios(){const s=sub||'misiones',c=chips([['misiones','Misiones'],['insignias',
  return head('Mis premios',BADGES.filter(b=>on(b[0])).length+' de 24 insignias')+c+
  `<div class="grid insig">${BADGES.map(([id,n,cond,sym,col])=>{const o=on(id),p=S.premios.find(p=>p.id===id);return `<div class="card medal ${o?'':'off'}">${medal(sym,p&&p.estado==='usado'?'#27894F':col,o)}<b>${n}</b><small>${cond}</small>${o&&!S.validadas[id]?btn('validarLogro','Validar (adulto)','o',id):`<small>${o?'✓ Confirmada':'Bloqueada'}</small>`}</div>`}).join('')}</div>
  <div class="card"><b>Empresario constante ${y}</b><div>Para ganar el mes: <b>3 semanas</b> haciendo tus <b>5 tareas</b>. Premio: una cena.</div><div>Este mes tiene ${domingosDelMes(iso().slice(0,7))} semanas. <b>Llevas ${completas(iso().slice(0,7))} de 3.</b></div><div class="grid">${MES.map((m,i)=>{const o=S.premios.some(p=>p.id==='C-'+y+'-'+String(i+1).padStart(2,'0'));return `<div class="medal ${o?'gold':'off'}" style="border-radius:12px">${medal('food','#D69B22',o)}<b>${m}</b></div>`}).join('')}</div></div>
- <div class="card medal" style="background:var(--navy);color:#fff">${medal('cup','#D69B22',true)}<b>Empresario del año · $100.000</b><small>Gana 9 meses del año. Llevas ${mesesGanados(y)}. Llega solo el 1 de enero.</small></div>`},
+ <div class="card medal" style="background:var(--navy);color:#fff">${medal('cup','#D69B22',S.premios.some(p=>p.tipo==='Anual'))}<b>Empresario del año · $100.000</b><small>9 de los 12 meses del año. Se entrega desde el 1 de enero.</small>${btn('anualPremio','Entregar (adulto)','o')}</div>`},
 
 empresa(){const s=sub||'negocios',c=chips([['negocios','Mis negocios'],['anio','Mi año'],['recuerdos','Recuerdos']],s);
  if(s==='recuerdos')return head('Mi empresa')+c+`<div class="card">${inp('mt','¿Qué pasó?','',false)}<label for="mfoto">Foto (con un adulto)</label><input id="mfoto" type="file" accept="image/*">${btn('recuerdo','Guardar recuerdo','p wide')}</div>`+
@@ -734,6 +733,8 @@ estadoNeg:p=>{const [id,e]=p.split('|');conAdulto('¿Cambiar el negocio a: '+e+'
 descanso:()=>conAdulto('Cambiar semana de descanso',()=>cambiaDescanso(monday())),
 vacaciones:d=>conAdulto(S.descansos.includes(d)?'¿Quitar el descanso de esta semana?':'¿Fue una semana de descanso?',()=>cambiaDescanso(d)),
 usar:id=>conAdulto('¿Ya entregaste este premio?',()=>{S.premios.find(p=>p.id===id).estado='usado'}),
+anualPremio:()=>conAdulto('¿Revisaron juntos el año y la nueva meta?',()=>{premiosDelMes();const y=Math.max(0,...Object.keys(S.anios).map(Number));if(!y)fail('El premio se entrega cuando termine el año, desde el 1 de enero.');
+ const meses=S.premios.filter(p=>p.tipo==='Cena'&&p.id.startsWith('C-'+y+'-')).length;if(S.premios.some(p=>p.id==='A-'+y))fail('El premio de '+y+' ya se entregó.');if(meses<9)fail('En '+y+' ganó '+meses+' meses y se necesitan 9.');premio('A-'+y,'Anual','Empresario del año '+y,100000)}),
 nuevoNeg:async()=>{const n=val('nnom'),t=radio('ntipo'),d=val('ndesc'),f=val('nfec');let img='';try{img=await foto('nfoto')}catch(e){return toast('No pude abrir esa foto.',true)}hacer(()=>{if(!n||!f)fail('Falta el nombre o la fecha.');const id=uid();S.negocios.push({id,tipo:t,nombre:n,desc:d,foto:img,fecha:f,estado:'solicitado'});return pedir('negocio',id,'Abrir un negocio: '+n,{id})})},
 recuerdo:async()=>{const t=val('mt');let img='';try{img=await foto('mfoto')}catch(e){return toast('No pude abrir esa foto.',true)}hacer(()=>{if(!t)fail('Cuenta qué pasó.');S.recuerdos.push({t,foto:img,fecha:iso()})})},
 reflexion:()=>{const r={r1:val('r1'),r2:val('r2'),r3:val('r3')};hacer(()=>{S.reflexion=r})},
