@@ -157,7 +157,7 @@ function blank(){return{
  lotes:[],ventas:[],compras:[],creditos:[],perdidas:[],gastos:[],retiros:[],movs:[],solicitudes:[],
  caja:0,porCobrar:0,gpp:0,cuentas:{empresa:0,futuro:0,anual:0,gustos:0},
  semanas:{},avisos:[],abre:'',misiones:{},marcadas:{},descansos:[],insignias:{},validadas:{},premios:[],planes:[],recuerdos:[],reflexion:{},demo:false,anio:new Date().getFullYear(),anios:{}};}
-let S,V='inicio',sub='',adulto=false,carro={};
+let S,V='empresas',sub='',adulto=false,carro={};
 function load(){try{const t=localStorage.getItem(KEY);if(t)return Object.assign(blank(),JSON.parse(t))}catch(e){}return blank()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){throw Error('No se pudo guardar. Revisa el espacio del dispositivo.')}programarDrive();programarCorreo()}
 /* ---------- copia en Google Drive (la conecta un adulto) ---------- */
@@ -273,6 +273,8 @@ const entero=(v,m='Escribe un número.')=>{if(!esNumero(v))fail(m);return Number
 const sabor=id=>S.sabores.find(x=>x.id===id);
 const negocio=id=>S.negocios.find(x=>x.id===id);
 const nombreNeg=n=>n.nombre||TIPOS[n.tipo][0];
+let pideEmpresa=()=>!soloVer()&&!S.demo&&!guiando()&&!S.negocios.some(n=>n.nombre);
+const formEmpresa=(n,t)=>`<div class="card"><b>${t}</b>${inp('enom','¿Cómo se llama tu empresa?',n.nombre,false)}<div style="margin-top:10px"><b>¿Qué voy a vender?</b><div class="grid2">${[['bolis','Bolis'],['algodon','Algodones'],['torta','Mini tortas'],['crispetas','Crispetas'],['otro','Otra cosa']].map(([k,x])=>`<label><input type="radio" name="etipo" value="${k}" ${n.tipo===k?'checked':''}> ${x}</label>`).join('')}</div></div>${inp('edesc','¿De qué trata?',n.desc,false)}<label for="efec">¿Cuándo la creé?</label><input id="efec" type="date" value="${n.fecha}"><label for="efoto">Mi foto o logo</label><input id="efoto" type="file" accept="image/*">${n.foto?`<div><img class="foto" src="${n.foto}" alt=""></div>`:''}${btn('guardarEmpresa','Guardar','g wide',n.id)}</div>`;
 const disponibles=id=>sum(S.lotes.filter(l=>l.sabor===id),l=>l.left);
 const costoInsumo=(k,q)=>{const i=S.insumos[k],hay=Math.min(q,i.stock);return (hay?i.valor/i.stock*hay:0)+i.price/i.size*(q-hay)};
 const costoLote=sb=>sum(Object.entries(sb.items),([k,q])=>costoInsumo(k,q))+sb.extra+S.cfg.gasto;
@@ -423,7 +425,7 @@ const conInteres=(v,desde,hasta=iso())=>v*Math.pow(1+S.cfg.tasa/100,Math.max(0,(
 const aportesFuturo=()=>S.movs.filter(m=>m.cuenta==='futuro');
 const cumple=edad=>{const n=S.cfg.nac.split('-');return iso(new Date(+n[0]+edad,n[1]-1,+n[2],12))};
 /* ---------- pantallas ---------- */
-const head=(t,s)=>`<header>${V==='inicio'?'':`<button class="s" data-go="inicio" aria-label="Volver">${icon('back')}</button>`}<div><h1>${t}</h1>${s?`<small>${s}</small>`:''}</div><button class="s" data-a="leer" aria-label="Escuchar">🔊</button>${S.demo?'<span class="demo">EJEMPLO</span>':''}</header>`;
+const head=(t,s)=>`<header>${V==='inicio'||V==='empresas'?'':`<button class="s" data-go="inicio" aria-label="Volver">${icon('back')}</button>`}<div><h1>${t}</h1>${s?`<small>${s}</small>`:''}</div><button class="s" data-a="leer" aria-label="Escuchar">🔊</button>${S.demo?'<span class="demo">EJEMPLO</span>':''}</header>`;
 const stat=(ic,t,v,c)=>`<div class="card ${c}">${icon(ic)}<div>${t}</div><span class="big">${v}</span></div>`;
 const tile=(go,ic,t,c,color)=>`<button class="tile ${c}" data-go="${go}">${icon(ic,color)}<span>${t}</span></button>`;
 const btn=(a,t,c='',p='')=>`<button class="${c}" data-a="${a}" data-p="${esc(p)}">${t}</button>`;
@@ -477,10 +479,13 @@ function revisar(id){
  return !error}
 
 const VIEWS={
+empresas(){if(pideEmpresa())return head('Mi primera empresa','¡Ponle nombre a tu empresa!')+formEmpresa(S.negocios[0],'Cuéntame de tu empresa');
+ const act=S.negocios.filter(n=>n.estado!=='cerrado'),vacios=Math.max(2,4-act.length);
+ return head('Mi primera empresa','¿A cuál empresa entramos?')+`<div class="grid">${act.map(n=>`<button class="tile t1" ${['activo','pausa'].includes(n.estado)?'data-go="inicio"':''}>${n.foto?`<img class="foto" src="${n.foto}" alt="">`:unit(n.tipo,TIPOS[n.tipo][1],true,1).replace('<svg','<svg width="44" height="80"')}<span>${esc(nombreNeg(n))}${n.estado==='solicitado'?'<br><small>⏳ Esperando a un adulto</small>':''}</span></button>`).join('')}${Array.from({length:vacios},()=>`<button class="tile" data-go="empresa" data-p="negocios" style="opacity:.55;border:3px dashed #9bb;background:transparent"><span style="font-size:46px">➕</span><span>Aquí irá otra empresa</span></button>`).join('')}</div>`},
 inicio(){const n=S.solicitudes.length+S.avisos.length+pendientesLogro().length+(anioPendiente()?1:0),porDecidir=S.premios.some(p=>p.estado==='pendiente'&&p.tipo!=='Cena'&&!esperando('bono',p.id)),hecho=S.semanas[monday()];
  const dice=abierta()&&!hecho?'¡Hoy es domingo! Guarda el resultado de tu semana en Mi fábrica.':porDecidir?'¡Tienes un premio! Decide qué hacer con él.':hecho?'¡Semana guardada! Muy bien.':'Faltan '+faltanDias()+' días para el domingo.';
  const t=(go,c,n)=>`<button class="tile ${c}" data-go="${go}">${arte(go)}<span>${n}</span></button>`;
- return head('Mi primera empresa')+`<div class="guia">${mascota()}<div class="globo" id="dice">${dice}</div></div>
+ return head('Mi primera empresa')+`<button class="s wide" data-go="empresas">🏢 Mis empresas</button><div class="guia">${mascota()}<div class="globo" id="dice">${dice}</div></div>
  <div class="grid2">${stat('wallet','En mi caja',money(S.caja),'green')}${stat('hand','Debo',money(debo()),'gold')}</div>
  <button class="${n?'alerta':'s wide'}" data-go="adulto">${n?'🔔 Adulto aquí · avisos: '+n:'🔑 Adulto aquí'}</button>
  <div class="grid">${t('fabrica','t1','Mi fábrica')}${t('recetas','t2','Mis recetas')}${t('compras','t3','Mis compras')}${t('dinero','t4','Mi dinero')}${t('ahorros','t5','Mis ahorros')}${t('premios','t6','Mis premios')}${t('empresa','t7','Mi empresa')}${t('adulto','t8','Soy adulto')}</div><button class="s wide" data-a="recorrido">▶️ Ver el recorrido</button>${botonUndo()}`},
@@ -572,7 +577,8 @@ empresa(){const s=sub||'negocios',c=chips([['negocios','Mis negocios'],['anio','
   `<div class="grid2">${stat('box','Vendí',sum(vs,v=>v.n),'blue')}${stat('wallet','Ingresos',money(ing),'green')}${stat('cart','Costos',money(cos),'gold')}${stat('chart','Ganancia',money(ing-cos),'green')}${stat('bank','Mis 18 años',money(S.cuentas.futuro),'blue')}${stat('target','Meta del año',money(S.cuentas.anual),'green')}</div>
   ${graficas(y)}<div class="card"><div class="row"><span>Lo que más vendí</span><b>${top&&top[1]?esc(top[0])+' ('+top[1]+')':'Todavía nada'}</b></div></div>${aniosCerrados()}
   <div class="card">${inp('r1','¿Qué me gustó?',S.reflexion.r1||'',false)}${inp('r2','¿Qué aprendí?',S.reflexion.r2||'',false)}${inp('r3','¿Qué quiero conseguir el próximo año?',S.reflexion.r3||'',false)}${btn('reflexion','Guardar','g wide')}${btn('imprimir','Imprimir o guardar PDF','s wide')}</div>`}
- return head('Mi empresa')+c+`<div class="grid2">${S.negocios.map(n=>`<div class="card ${n.estado==='activo'?'green':'off'}" style="text-align:center">${n.foto?`<img class="foto" src="${n.foto}" alt="">`:unit(n.tipo,TIPOS[n.tipo][1],true,1).replace('<svg','<svg width="44" height="80"')}<div><b>${esc(nombreNeg(n))}</b></div><small>${esc(n.desc)}</small><div>${n.estado==='solicitado'?'⏳ Esperando a un adulto':n.estado}</div>${n.estado==='activo'&&!S.sabores.some(x=>x.neg===n.id)?`<div><b>Primer paso: crea tu primera receta.</b></div><button class="p wide" data-go="recetas" data-p="nueva:${n.id}">➕ Crear receta</button>`:''}${['activo','pausa'].includes(n.estado)?btn('estadoNeg',n.estado==='activo'?'Pausar (adulto)':'Activar (adulto)','s wide',n.id+'|'+(n.estado==='activo'?'pausa':'activo'))+btn('estadoNeg','Cerrar (adulto)','s wide',n.id+'|cerrado'):''}</div>`).join('')}</div>
+ if(s.startsWith('editar:'))return head('Mi empresa','Cambiar mi empresa')+formEmpresa(negocio(s.slice(7)),'Mi empresa');
+ return head('Mi empresa')+c+`<div class="grid2">${S.negocios.map(n=>`<div class="card ${n.estado==='activo'?'green':'off'}" style="text-align:center">${n.foto?`<img class="foto" src="${n.foto}" alt="">`:unit(n.tipo,TIPOS[n.tipo][1],true,1).replace('<svg','<svg width="44" height="80"')}<div><b>${esc(nombreNeg(n))}</b></div><small>${esc(n.desc)}</small><div>${n.estado==='solicitado'?'⏳ Esperando a un adulto':n.estado}</div>${n.estado==='activo'&&!S.sabores.some(x=>x.neg===n.id)?`<div><b>Primer paso: crea tu primera receta.</b></div><button class="p wide" data-go="recetas" data-p="nueva:${n.id}">➕ Crear receta</button>`:''}<button class="s wide" data-go="empresa" data-p="editar:${n.id}">✏️ Editar</button>${['activo','pausa'].includes(n.estado)?btn('estadoNeg',n.estado==='activo'?'Pausar (adulto)':'Activar (adulto)','s wide',n.id+'|'+(n.estado==='activo'?'pausa':'activo'))+btn('estadoNeg','Cerrar (adulto)','s wide',n.id+'|cerrado'):''}</div>`).join('')}</div>
   <div class="card"><b>Mi nuevo negocio</b>${inp('nnom','¿Cómo se llama?','',false)}<div style="margin-top:10px"><b>¿Qué voy a vender?</b><div class="grid2">${[['bolis','Bolis'],['algodon','Algodones'],['torta','Mini tortas'],['crispetas','Crispetas'],['otro','Otra cosa']].map(([k,t],i)=>`<label><input type="radio" name="ntipo" value="${k}" ${i?'':'checked'}> ${t}</label>`).join('')}</div></div>${inp('ndesc','¿De qué trata?','',false)}<label for="nfec">¿Cuándo lo inauguro?</label><input id="nfec" type="date" value="${iso()}"><label for="nfoto">Mi foto o logo</label><input id="nfoto" type="file" accept="image/*">${btn('nuevoNeg','Pedir mi nuevo negocio','g wide')}</div>`},
 
 adulto(){const c=S.cfg;
@@ -613,7 +619,7 @@ function grafico(p,hasta){
 const movs=c=>hist(S.movs.filter(m=>m.cuenta===c).map(m=>[m.fecha+' · '+esc(m.nota),money(m.valor)]),'Movimientos');
 function simula(cu,m){const p=Math.ceil(cu/(1-m/100)/50)*50;return `<div class="card green">Precio sugerido para ganar ${m}%: <b>${money(p)}</b><br><small>Hacer uno cuesta ${money(cu)}. Margen real ${p?((p-cu)/p*100).toFixed(1):0}%.</small></div>`}
 
-function render(){$id('app').innerHTML=(soloVer()?`<div class="card gold">👀 <b>Aquí solo se mira.</b> Se está anotando en ${esc(leeSync().nombre||'otro equipo')}.${btn('usarAqui','✏️ Anotar en este equipo','g wide')}</div>`:'')+(VIEWS[V]||VIEWS.inicio)()}
+function render(){if(V==='inicio'&&pideEmpresa())V='empresas';$id('app').innerHTML=(soloVer()?`<div class="card gold">👀 <b>Aquí solo se mira.</b> Se está anotando en ${esc(leeSync().nombre||'otro equipo')}.${btn('usarAqui','✏️ Anotar en este equipo','g wide')}</div>`:'')+(VIEWS[V]||VIEWS.inicio)()}
 
 /* ---------- acciones ---------- */
 let tt;function toast(m,bad){const t=$id('toast');t.textContent=m;t.className=bad?'bad':'';t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',4000)}
@@ -758,6 +764,7 @@ vacaciones:d=>conAdulto(S.descansos.includes(d)?'¿Quitar el descanso de esta se
 usar:id=>conAdulto('¿Ya entregaste este premio?',()=>{S.premios.find(p=>p.id===id).estado='usado'}),
 anualPremio:()=>conAdulto('¿Revisaron juntos el año y la nueva meta?',()=>{premiosDelMes();const y=Math.max(0,...Object.keys(S.anios).map(Number));if(!y)fail('El premio se entrega cuando termine el año, desde el 1 de enero.');
  const meses=S.premios.filter(p=>p.tipo==='Cena'&&p.id.startsWith('C-'+y+'-')).length;if(S.premios.some(p=>p.id==='A-'+y))fail('El premio de '+y+' ya se entregó.');if(meses<9)fail('En '+y+' ganó '+meses+' meses y se necesitan 9.');premio('A-'+y,'Anual','Empresario del año '+y,100000)}),
+guardarEmpresa:async id=>{const n=val('enom'),t=radio('etipo'),d=val('edesc'),f=val('efec'),edita=sub.startsWith('editar:');let img='';try{img=await foto('efoto')}catch(e){return toast('No pude abrir esa foto.',true)}hacer(()=>{if(!n)fail('Escribe cómo se llama tu empresa.');if(!f)fail('Falta la fecha.');const x=negocio(id);Object.assign(x,{nombre:n,tipo:t||x.tipo,desc:d,fecha:f});if(img)x.foto=img;V=edita?'empresa':'empresas';sub=edita?'negocios':'';return '¡Listo! Tu empresa se llama '+n+'.'})},
 nuevoNeg:async()=>{const n=val('nnom'),t=radio('ntipo'),d=val('ndesc'),f=val('nfec');let img='';try{img=await foto('nfoto')}catch(e){return toast('No pude abrir esa foto.',true)}hacer(()=>{if(!n||!f)fail('Falta el nombre o la fecha.');const id=uid();S.negocios.push({id,tipo:t,nombre:n,desc:d,foto:img,fecha:f,estado:'solicitado'});return pedir('negocio',id,'Abrir un negocio: '+n,{id})})},
 recuerdo:async()=>{const t=val('mt');let img='';try{img=await foto('mfoto')}catch(e){return toast('No pude abrir esa foto.',true)}hacer(()=>{if(!t)fail('Cuenta qué pasó.');S.recuerdos.push({t,foto:img,fecha:iso()})})},
 reflexion:()=>{const r={r1:val('r1'),r2:val('r2'),r3:val('r3')};hacer(()=>{S.reflexion=r})},
