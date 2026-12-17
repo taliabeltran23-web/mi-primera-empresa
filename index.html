@@ -272,6 +272,7 @@ const esNumero=v=>/^\$?\s*(\d+|\d{1,3}(\.\d{3})+)$/.test(String(v).trim());
 const entero=(v,m='Escribe un número.')=>{if(!esNumero(v))fail(m);return Number(String(v).replace(/[$.\s]/g,''))};
 const sabor=id=>S.sabores.find(x=>x.id===id);
 const negocio=id=>S.negocios.find(x=>x.id===id);
+const arriba=()=>{scrollTo(0,0);requestAnimationFrame(()=>scrollTo(0,0));setTimeout(()=>scrollTo(0,0),120)};
 const nombreNeg=n=>n.nombre||TIPOS[n.tipo][0];
 let pideEmpresa=()=>!soloVer()&&!S.demo&&!guiando()&&!S.negocios.some(n=>n.nombre);
 const formEmpresa=(n,t)=>`<div class="card"><b>${t}</b>${inp('enom','¿Cómo se llama tu empresa?',n.nombre,false)}<div style="margin-top:10px"><b>¿Qué voy a vender?</b><div class="grid2">${[['bolis','Bolis'],['algodon','Algodones'],['torta','Mini tortas'],['crispetas','Crispetas'],['otro','Otra cosa']].map(([k,x])=>`<label><input type="radio" name="etipo" value="${k}" ${n.tipo===k?'checked':''}> ${x}</label>`).join('')}</div></div>${inp('edesc','¿De qué trata?',n.desc,false)}<label for="efec">¿Cuándo la creé?</label><input id="efec" type="date" value="${n.fecha}"><label for="efoto">Mi foto o logo</label><input id="efoto" type="file" accept="image/*">${n.foto?`<div><img class="foto" src="${n.foto}" alt=""></div>`:''}${btn('guardarEmpresa','Guardar','g wide',n.id)}</div>`;
@@ -712,7 +713,7 @@ function muestraPaso(){if(paso>=PASOS.length)return terminaRecorrido();const[v,s
 function encuadra(e){scrollTo(0,0);const libre=innerHeight-$id('guia').firstElementChild.offsetHeight-20,r=e.getBoundingClientRect();if(r.bottom>libre)scrollTo(0,r.top-Math.max(12,(libre-r.height)/2))}
 function avanza(){if(!guiando())return;paso++;muestraPaso()}
 function atras(){if(paso<1)return;paso--;muestraPaso()}
-function terminaRecorrido(){paso=-1;altavoz.pause();porDecir=[];const g=$id('guia');if(g)g.remove();V='inicio';sub='';render();scrollTo(0,0);ofreceOtroEquipo()}
+function terminaRecorrido(){localStorage.setItem('mpe_visto','1');paso=-1;altavoz.pause();porDecir=[];const g=$id('guia');if(g)g.remove();V='inicio';sub='';render();scrollTo(0,0);ofreceOtroEquipo()}
 // Equipo nuevo: se pregunta una sola vez si ya hay una cuenta.
 function ofreceOtroEquipo(){if(conexion()||hayDatos()||S.cfg.pin||localStorage.getItem('mpe_pregunto'))return;localStorage.setItem('mpe_pregunto','1');
  elegir('<b>¿Ya usas Mi primera empresa en otro equipo?</b><div>Un adulto puede conectarlo para traer tu copia de Drive.</div>',[['Sí, traer mi copia',()=>{V='adulto';sub='';render();toast('Crea la clave de este equipo y luego conecta Drive en «Datos».')}],['No, es la primera vez',()=>{V='adulto';sub='';render();toast('Ahora un adulto crea la clave.')},'s']])}
@@ -727,7 +728,7 @@ function borrarTodo(){clearTimeout(tDrive);clearTimeout(tCorreo);const mirando=s
 const PERMITIDO_MIRANDO=new Set(['recorrido','abrirEmpresa','leer','entrar','salir','crearClave','conectar','desconectar','traer','usarAqui','imprimir','exportar','copiaAnio']);
 const A={
 recorrido:()=>preguntaQuien(),
-abrirEmpresa:()=>{if(!localStorage.getItem('mpe_quien')&&!soloVer())return preguntaQuien();V='inicio';sub='';render();scrollTo(0,0)},
+abrirEmpresa:()=>{if(!localStorage.getItem('mpe_quien')&&!soloVer())return preguntaQuien();if(!localStorage.getItem('mpe_visto')&&!soloVer())return recorrido();V='inicio';sub='';render();arriba()},
 usarAqui:()=>preguntar('<b>¿Anotar desde ahora en este equipo?</b><div>Los otros quedarán solo para mirar.</div>',()=>{cerrarModal();cambiarAqui()}),
 hice:id=>anotar(id),
 quedan:id=>anotar(id),
@@ -766,7 +767,7 @@ vacaciones:d=>conAdulto(S.descansos.includes(d)?'¿Quitar el descanso de esta se
 usar:id=>conAdulto('¿Ya entregaste este premio?',()=>{S.premios.find(p=>p.id===id).estado='usado'}),
 anualPremio:()=>conAdulto('¿Revisaron juntos el año y la nueva meta?',()=>{premiosDelMes();const y=Math.max(0,...Object.keys(S.anios).map(Number));if(!y)fail('El premio se entrega cuando termine el año, desde el 1 de enero.');
  const meses=S.premios.filter(p=>p.tipo==='Cena'&&p.id.startsWith('C-'+y+'-')).length;if(S.premios.some(p=>p.id==='A-'+y))fail('El premio de '+y+' ya se entregó.');if(meses<9)fail('En '+y+' ganó '+meses+' meses y se necesitan 9.');premio('A-'+y,'Anual','Empresario del año '+y,100000)}),
-guardarEmpresa:async id=>{const n=val('enom'),t=radio('etipo'),d=val('edesc'),f=val('efec'),edita=sub.startsWith('editar:');let img='';try{img=await foto('efoto')}catch(e){return toast('No pude abrir esa foto.',true)}hacer(()=>{if(!n)fail('Escribe cómo se llama tu empresa.');if(!f)fail('Falta la fecha.');const x=negocio(id);Object.assign(x,{nombre:n,tipo:t||x.tipo,desc:d,fecha:f});if(img)x.foto=img;V=edita?'empresa':'inicio';sub=edita?'negocios':'';return '¡Listo! Tu empresa se llama '+n+'.'})},
+guardarEmpresa:async id=>{const n=val('enom'),t=radio('etipo'),d=val('edesc'),f=val('efec'),edita=sub.startsWith('editar:');let img='';try{img=await foto('efoto')}catch(e){return toast('No pude abrir esa foto.',true)}hacer(()=>{if(!n)fail('Escribe cómo se llama tu empresa.');if(!f)fail('Falta la fecha.');const x=negocio(id);Object.assign(x,{nombre:n,tipo:t||x.tipo,desc:d,fecha:f});if(img)x.foto=img;V=edita?'empresa':'inicio';sub=edita?'negocios':'';setTimeout(arriba,60);return '¡Listo! Tu empresa se llama '+n+'.'})},
 nuevoNeg:async()=>{const n=val('nnom'),t=radio('ntipo'),d=val('ndesc'),f=val('nfec');let img='';try{img=await foto('nfoto')}catch(e){return toast('No pude abrir esa foto.',true)}hacer(()=>{if(!n||!f)fail('Falta el nombre o la fecha.');const id=uid();S.negocios.push({id,tipo:t,nombre:n,desc:d,foto:img,fecha:f,estado:'solicitado'});return pedir('negocio',id,'Abrir un negocio: '+n,{id})})},
 recuerdo:async()=>{const t=val('mt');let img='';try{img=await foto('mfoto')}catch(e){return toast('No pude abrir esa foto.',true)}hacer(()=>{if(!t)fail('Cuenta qué pasó.');S.recuerdos.push({t,foto:img,fecha:iso()})})},
 reflexion:()=>{const r={r1:val('r1'),r2:val('r2'),r3:val('r3')};hacer(()=>{S.reflexion=r})},
