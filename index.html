@@ -425,7 +425,7 @@ const conInteres=(v,desde,hasta=iso())=>v*Math.pow(1+S.cfg.tasa/100,Math.max(0,(
 const aportesFuturo=()=>S.movs.filter(m=>m.cuenta==='futuro');
 const cumple=edad=>{const n=S.cfg.nac.split('-');return iso(new Date(+n[0]+edad,n[1]-1,+n[2],12))};
 /* ---------- pantallas ---------- */
-const head=(t,s)=>`<header>${V==='inicio'||V==='empresas'?'':`<button class="s" data-go="inicio" aria-label="Volver">${icon('back')}</button>`}<div><h1>${t}</h1>${s?`<small>${s}</small>`:''}</div><button class="s" data-a="leer" aria-label="Escuchar">🔊</button>${S.demo?'<span class="demo">EJEMPLO</span>':''}</header>`;
+const head=(t,s)=>`<header>${V==='inicio'||V==='empresas'||V==='pideEmpresa'?'':`<button class="s" data-go="inicio" aria-label="Volver">${icon('back')}</button>`}<div><h1>${t}</h1>${s?`<small>${s}</small>`:''}</div><button class="s" data-a="leer" aria-label="Escuchar">🔊</button>${S.demo?'<span class="demo">EJEMPLO</span>':''}</header>`;
 const stat=(ic,t,v,c)=>`<div class="card ${c}">${icon(ic)}<div>${t}</div><span class="big">${v}</span></div>`;
 const tile=(go,ic,t,c,color)=>`<button class="tile ${c}" data-go="${go}">${icon(ic,color)}<span>${t}</span></button>`;
 const btn=(a,t,c='',p='')=>`<button class="${c}" data-a="${a}" data-p="${esc(p)}">${t}</button>`;
@@ -479,9 +479,10 @@ function revisar(id){
  return !error}
 
 const VIEWS={
-empresas(){if(pideEmpresa())return head('Mi primera empresa','¡Ponle nombre a tu empresa!')+formEmpresa(S.negocios[0],'Cuéntame de tu empresa');
+pideEmpresa(){return head('Mi primera empresa','¡Ponle nombre a tu empresa!')+formEmpresa(S.negocios[0],'Cuéntame de tu empresa')},
+empresas(){
  const act=S.negocios.filter(n=>n.estado!=='cerrado'),vacios=Math.max(2,4-act.length);
- return head('Mi primera empresa','¿A cuál empresa entramos?')+`<div class="grid">${act.map(n=>`<button class="tile t1" ${['activo','pausa'].includes(n.estado)?'data-go="inicio"':''}>${n.foto?`<img class="foto" src="${n.foto}" alt="">`:unit(n.tipo,TIPOS[n.tipo][1],true,1).replace('<svg','<svg width="44" height="80"')}<span>${esc(nombreNeg(n))}${n.estado==='solicitado'?'<br><small>⏳ Esperando a un adulto</small>':''}</span></button>`).join('')}${Array.from({length:vacios},()=>`<button class="tile" data-go="empresa" data-p="negocios" style="opacity:.55;border:3px dashed #9bb;background:transparent"><span style="font-size:46px">➕</span><span>Aquí irá otra empresa</span></button>`).join('')}</div>`},
+ return head('Mi primera empresa','¿A cuál empresa entramos?')+`<div class="grid">${act.map(n=>`<button class="tile t1" ${['activo','pausa'].includes(n.estado)?'data-a="abrirEmpresa"':''}>${n.foto?`<img class="foto" src="${n.foto}" alt="">`:unit(n.tipo,TIPOS[n.tipo][1],true,1).replace('<svg','<svg width="44" height="80"')}<span>${esc(nombreNeg(n))}${n.estado==='solicitado'?'<br><small>⏳ Esperando a un adulto</small>':''}</span></button>`).join('')}${Array.from({length:vacios},()=>`<button class="tile" data-go="empresa" data-p="negocios" style="opacity:.55;border:3px dashed #9bb;background:transparent"><span style="font-size:46px">➕</span><span>Aquí irá otra empresa</span></button>`).join('')}</div>`},
 inicio(){const n=S.solicitudes.length+S.avisos.length+pendientesLogro().length+(anioPendiente()?1:0),porDecidir=S.premios.some(p=>p.estado==='pendiente'&&p.tipo!=='Cena'&&!esperando('bono',p.id)),hecho=S.semanas[monday()];
  const dice=abierta()&&!hecho?'¡Hoy es domingo! Guarda el resultado de tu semana en Mi fábrica.':porDecidir?'¡Tienes un premio! Decide qué hacer con él.':hecho?'¡Semana guardada! Muy bien.':'Faltan '+faltanDias()+' días para el domingo.';
  const t=(go,c,n)=>`<button class="tile ${c}" data-go="${go}">${arte(go)}<span>${n}</span></button>`;
@@ -619,7 +620,7 @@ function grafico(p,hasta){
 const movs=c=>hist(S.movs.filter(m=>m.cuenta===c).map(m=>[m.fecha+' · '+esc(m.nota),money(m.valor)]),'Movimientos');
 function simula(cu,m){const p=Math.ceil(cu/(1-m/100)/50)*50;return `<div class="card green">Precio sugerido para ganar ${m}%: <b>${money(p)}</b><br><small>Hacer uno cuesta ${money(cu)}. Margen real ${p?((p-cu)/p*100).toFixed(1):0}%.</small></div>`}
 
-function render(){if(V==='inicio'&&pideEmpresa())V='empresas';$id('app').innerHTML=(soloVer()?`<div class="card gold">👀 <b>Aquí solo se mira.</b> Se está anotando en ${esc(leeSync().nombre||'otro equipo')}.${btn('usarAqui','✏️ Anotar en este equipo','g wide')}</div>`:'')+(VIEWS[V]||VIEWS.inicio)()}
+function render(){const pide=V==='inicio'&&pideEmpresa();if(pide)V='pideEmpresa';$id('app').innerHTML=(soloVer()?`<div class="card gold">👀 <b>Aquí solo se mira.</b> Se está anotando en ${esc(leeSync().nombre||'otro equipo')}.${btn('usarAqui','✏️ Anotar en este equipo','g wide')}</div>`:'')+(VIEWS[V]||VIEWS.inicio)()}
 
 /* ---------- acciones ---------- */
 let tt;function toast(m,bad){const t=$id('toast');t.textContent=m;t.className=bad?'bad':'';t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',4000)}
@@ -716,16 +717,17 @@ function terminaRecorrido(){paso=-1;altavoz.pause();porDecir=[];const g=$id('gui
 function ofreceOtroEquipo(){if(conexion()||hayDatos()||S.cfg.pin||localStorage.getItem('mpe_pregunto'))return;localStorage.setItem('mpe_pregunto','1');
  elegir('<b>¿Ya usas Mi primera empresa en otro equipo?</b><div>Un adulto puede conectarlo para traer tu copia de Drive.</div>',[['Sí, traer mi copia',()=>{V='adulto';sub='';render();toast('Crea la clave de este equipo y luego conecta Drive en «Datos».')}],['No, es la primera vez',()=>{V='adulto';sub='';render();toast('Ahora un adulto crea la clave.')},'s']])}
 // Deja este equipo como recién descargado, menos la clave, la fecha de nacimiento y Drive. La copia de Drive no se toca.
-let recargar=()=>{if(EN_GOOGLE()){V='inicio';sub='';render();preguntaQuien()}else location.reload()};
+let recargar=()=>{if(EN_GOOGLE()){V='empresas';sub='';render()}else location.reload()};
 const SE_QUEDA=['mpe_google','mpe_gurl','mpe_equipo','mpe_sync'];
 function borrarTodo(){clearTimeout(tDrive);clearTimeout(tCorreo);const mirando=soloVer(),{pin,nac}=S.cfg;
  Object.keys(localStorage).filter(k=>k.startsWith('mpe')&&!SE_QUEDA.includes(k)).forEach(k=>localStorage.removeItem(k));S=blank();Object.assign(S.cfg,{pin,nac});localStorage.setItem(KEY,JSON.stringify(S));carro={};adulto=false;V='inicio';sub='';
  // Así la copia vieja de Drive no vuelve sola: la reemplaza lo primero que se anote.
  if(conexion()&&!mirando)anotaSync({dueno:yo(),nombre:nombreEquipo(),v:leeSync().v||0,h:huellaDatos()});recargar()}
 // Lo único que se puede tocar cuando este equipo solo mira.
-const PERMITIDO_MIRANDO=new Set(['recorrido','leer','entrar','salir','crearClave','conectar','desconectar','traer','usarAqui','imprimir','exportar','copiaAnio']);
+const PERMITIDO_MIRANDO=new Set(['recorrido','abrirEmpresa','leer','entrar','salir','crearClave','conectar','desconectar','traer','usarAqui','imprimir','exportar','copiaAnio']);
 const A={
 recorrido:()=>preguntaQuien(),
+abrirEmpresa:()=>{if(!localStorage.getItem('mpe_quien')&&!soloVer())return preguntaQuien();V='inicio';sub='';render();scrollTo(0,0)},
 usarAqui:()=>preguntar('<b>¿Anotar desde ahora en este equipo?</b><div>Los otros quedarán solo para mirar.</div>',()=>{cerrarModal();cambiarAqui()}),
 hice:id=>anotar(id),
 quedan:id=>anotar(id),
@@ -764,7 +766,7 @@ vacaciones:d=>conAdulto(S.descansos.includes(d)?'¿Quitar el descanso de esta se
 usar:id=>conAdulto('¿Ya entregaste este premio?',()=>{S.premios.find(p=>p.id===id).estado='usado'}),
 anualPremio:()=>conAdulto('¿Revisaron juntos el año y la nueva meta?',()=>{premiosDelMes();const y=Math.max(0,...Object.keys(S.anios).map(Number));if(!y)fail('El premio se entrega cuando termine el año, desde el 1 de enero.');
  const meses=S.premios.filter(p=>p.tipo==='Cena'&&p.id.startsWith('C-'+y+'-')).length;if(S.premios.some(p=>p.id==='A-'+y))fail('El premio de '+y+' ya se entregó.');if(meses<9)fail('En '+y+' ganó '+meses+' meses y se necesitan 9.');premio('A-'+y,'Anual','Empresario del año '+y,100000)}),
-guardarEmpresa:async id=>{const n=val('enom'),t=radio('etipo'),d=val('edesc'),f=val('efec'),edita=sub.startsWith('editar:');let img='';try{img=await foto('efoto')}catch(e){return toast('No pude abrir esa foto.',true)}hacer(()=>{if(!n)fail('Escribe cómo se llama tu empresa.');if(!f)fail('Falta la fecha.');const x=negocio(id);Object.assign(x,{nombre:n,tipo:t||x.tipo,desc:d,fecha:f});if(img)x.foto=img;V=edita?'empresa':'empresas';sub=edita?'negocios':'';return '¡Listo! Tu empresa se llama '+n+'.'})},
+guardarEmpresa:async id=>{const n=val('enom'),t=radio('etipo'),d=val('edesc'),f=val('efec'),edita=sub.startsWith('editar:');let img='';try{img=await foto('efoto')}catch(e){return toast('No pude abrir esa foto.',true)}hacer(()=>{if(!n)fail('Escribe cómo se llama tu empresa.');if(!f)fail('Falta la fecha.');const x=negocio(id);Object.assign(x,{nombre:n,tipo:t||x.tipo,desc:d,fecha:f});if(img)x.foto=img;V=edita?'empresa':'inicio';sub=edita?'negocios':'';return '¡Listo! Tu empresa se llama '+n+'.'})},
 nuevoNeg:async()=>{const n=val('nnom'),t=radio('ntipo'),d=val('ndesc'),f=val('nfec');let img='';try{img=await foto('nfoto')}catch(e){return toast('No pude abrir esa foto.',true)}hacer(()=>{if(!n||!f)fail('Falta el nombre o la fecha.');const id=uid();S.negocios.push({id,tipo:t,nombre:n,desc:d,foto:img,fecha:f,estado:'solicitado'});return pedir('negocio',id,'Abrir un negocio: '+n,{id})})},
 recuerdo:async()=>{const t=val('mt');let img='';try{img=await foto('mfoto')}catch(e){return toast('No pude abrir esa foto.',true)}hacer(()=>{if(!t)fail('Cuenta qué pasó.');S.recuerdos.push({t,foto:img,fecha:iso()})})},
 reflexion:()=>{const r={r1:val('r1'),r2:val('r2'),r3:val('r3')};hacer(()=>{S.reflexion=r})},
@@ -809,7 +811,7 @@ programarCorreo();
 revisarEquipos();
 // La primera vez: elegir niña o niño y ver el recorrido.
 if(!soloVer())premiosDelMes();
-if(!localStorage.getItem('mpe_quien'))preguntaQuien();else ofreceOtroEquipo();
+if(localStorage.getItem('mpe_quien'))ofreceOtroEquipo();
 // Pide al aparato que no borre los datos y permite abrirla sin internet.
 if('serviceWorker' in navigator&&!EN_GOOGLE())navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
