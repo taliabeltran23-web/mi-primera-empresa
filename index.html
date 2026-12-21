@@ -308,13 +308,13 @@ const distribuible=()=>Math.max(0,Math.floor(S.caja-S.gpp-cajaPorConfirmar()-pre
 const cajaPorConfirmar=()=>sum(S.solicitudes.filter(x=>x.tipo==='compra'&&x.data.modo==='caja'),x=>totalCompra(x.data.lista));
 function reparto(t){const e=Math.round(t*S.cfg.exp/100),s=t-e,f=Math.round(s*S.cfg.futuro/100),a=Math.round(s*S.cfg.anual/100);return{t,e,s,f,a,g:s-f-a}}
 
-function comprar(lista,modo){
+function comprar(lista,modo,real){const cuesta=(k,p)=>real&&real[k]!==undefined?real[k]:p*S.insumos[k].price;
  const items=Object.entries(lista).filter(([,p])=>p>0);if(!items.length)fail('Elige qué compraste.');
- const total=sum(items,([k,p])=>p*S.insumos[k].price);
- if(modo==='caja'&&total>S.caja)fail('En la caja hay '+money(S.caja)+' y esta compra cuesta '+money(total)+'.');
- items.forEach(([k,p])=>{const i=S.insumos[k];i.stock+=p*i.size;i.valor+=p*i.price;if(modo==='fiado')i.fiado+=p*i.size;
+ const total=sum(items,([k,p])=>cuesta(k,p));
+ if(modo==='caja'&&!real&&total>S.caja)fail('En la caja hay '+money(S.caja)+' y esta compra cuesta '+money(total)+'.');
+ items.forEach(([k,p])=>{const i=S.insumos[k];i.stock+=p*i.size;i.valor+=cuesta(k,p);if(modo==='fiado')i.fiado+=p*i.size;
   const u=Math.min(i.debe||0,i.stock);if(u){i.valor-=i.valor/i.stock*u;i.stock-=u;i.debe-=u;i.fiado=Math.max(0,i.fiado-u)}});
- if(modo==='caja'){S.caja-=total;if(S.ventas.length)logro('B03')}
+ if(modo==='caja'){const de=Math.min(total,S.caja);S.caja-=de;if(total>de)S.creditos.push({id:uid(),monto:total-de,saldo:total-de,fecha:iso(),nota:'Ingredientes fiados',pagos:[]});if(S.ventas.length)logro('B03')}
  else S.creditos.push({id:uid(),monto:total,saldo:total,fecha:iso(),nota:'Ingredientes fiados',pagos:[]});
  S.compras.push({id:uid(),fecha:iso(),lista,total,modo});}
 
@@ -350,7 +350,9 @@ function cobrar(v){v=entero(v,'Escribe cuánto dinero te entregaron.');if(!v)fai
  S.avisos=S.avisos.filter(a=>!a.startsWith('Faltan '));
  S.avisos.push('✅ Los abuelitos entregaron '+money(v)+' el '+iso()+(extra?' ('+money(extra)+' de más)':'')+(S.porCobrar?'. Todavía faltan '+money(S.porCobrar)+'.':'. Ya no falta nada.'))}
 // Si la semana ya estaba guardada, el dinero que llega después se reparte solo.
-function repartirAtrasado(){const x=S.semanas[monday()];if(!x||distribuible()<=0)return 0;const t=distribuible(),r=reparto(t);pagarSalario();const a=x.r||reparto(0);x.r=Object.fromEntries(Object.keys(r).map(k=>[k,(a[k]||0)+r[k]]));return t}
+const pendienteCompra=()=>S.solicitudes.some(x=>x.tipo==='compra'&&x.data.modo==='caja');
+function repartirAtrasado(w=monday()){const x=S.semanas[w];if(!x||pendienteCompra())return 0;if(S.gpp&&S.gpp<=S.caja)pagarGastos();if(distribuible()<=0)return 0;const t=distribuible(),r=reparto(t);pagarSalario();const a=x.r||reparto(0);x.r=Object.fromEntries(Object.keys(r).map(k=>[k,(a[k]||0)+r[k]]));return t}
+function alRevisarCompra(){const w=Object.keys(S.semanas).sort().pop(),x=w&&S.semanas[w];if(!x||!x.espera||pendienteCompra())return 0;delete x.espera;return repartirAtrasado(w)}
 function abonar(id,v){const c=S.creditos.find(c=>c.id===id);v=entero(v,'Escribe cuánto.');
  if(!c||!c.saldo)fail('Ese préstamo ya está pagado.');if(!v)fail('Escribe cuánto.');
  if(v>c.saldo)fail('Solo debes '+money(c.saldo)+'.');if(v>S.caja)fail('En la caja solo hay '+money(S.caja)+'.');
@@ -377,7 +379,7 @@ function pedir(tipo,clave,texto,data){if(S.solicitudes.some(s=>s.tipo===tipo&&s.
  S.solicitudes.push({id:uid(),tipo,clave,texto,data,fecha:iso()});return '🔔 Listo, le avisé a un adulto.'}
 const esperando=(tipo,clave)=>S.solicitudes.some(s=>s.tipo===tipo&&s.clave===clave);
 const EJECUTAR={
- compra:d=>comprar(d.lista,d.modo),abono:d=>d.id?abonar(d.id,d.v):pagarDeuda(d.v),prestamo:d=>prestamo(d.v),gastos:()=>pagarGastos(),salario:()=>pagarSalario(),
+ compra:d=>comprar(d.lista,d.modo,d.real),abono:d=>d.id?abonar(d.id,d.v):pagarDeuda(d.v),prestamo:d=>prestamo(d.v),gastos:()=>pagarGastos(),salario:()=>pagarSalario(),
  gusto:d=>{mover('gustos',-d.v,d.n);logro('B11')},bono:d=>{const p=S.premios.find(p=>p.id===d.id);p.estado='usado';p.destino=d.n;p.usado=iso()},mision:d=>validarMision(d.w,d.i),
  negocio:d=>{negocio(d.id).estado='activo';const a=S.negocios.filter(n=>n.estado==='activo').length;if(a>=2)logro('B22');if(a>=4)logro('B24')},
  plan:d=>{S.planes.find(p=>p.id===d.id).estado='aprobado';logro('B20')}};
@@ -385,6 +387,7 @@ function resolver(id,si){const i=S.solicitudes.findIndex(s=>s.id===id);if(i<0)fa
  if(si)EJECUTAR[s.tipo](s.data);
  else{if(s.tipo==='mision')S.marcadas[s.data.w]=(S.marcadas[s.data.w]||[]).filter(x=>x!==s.data.i);if(s.tipo==='negocio')negocio(s.data.id).estado='cerrado';if(s.tipo==='plan')S.planes=S.planes.filter(p=>p.id!==s.data.id)}
  S.solicitudes.splice(i,1);
+ if(s.tipo==='compra')alRevisarCompra();
  Object.entries(S.insumos).forEach(([k,x])=>{if(x.debe&&!S.solicitudes.some(q=>q.tipo==='compra'&&q.data.lista[k]))x.debe=0})}
 
 function resumenSemana(w){const fin=addDays(w,6),en=x=>x.fecha>=w&&x.fecha<=fin;
@@ -398,10 +401,10 @@ function cerrarSemana(){
  const w=semanaACerrar();if(S.semanas[w])fail('Ya guardaste esta semana.');
  const filas=resumenSemana(w);if(!filas.length)fail('Todavía no has anotado nada esta semana.');
  if(S.porCobrar>0)S.avisos.push('Faltan '+money(S.porCobrar)+' de las ventas por entregar.');
- const t=distribuible(),r=reparto(t);if(t>0)pagarSalario();
- S.semanas[w]={fecha:iso(),filas,r};S.abre='';marcaSola(4,w);
+ const espera=pendienteCompra(),t=espera?0:distribuible(),r=reparto(t);if(t>0)pagarSalario();
+ S.semanas[w]={fecha:iso(),filas,r};if(espera)S.semanas[w].espera=true;S.abre='';marcaSola(4,w);
  if(!conexion()&&!S.avisos.includes(AVISO_COPIA))S.avisos.push(AVISO_COPIA);
- S.avisos.push('Semana guardada: hizo '+sum(filas,f=>f.hechos)+', vendió '+sum(filas,f=>f.vend)+' ('+money(sum(filas,f=>f.total))+') y le sobraron '+sum(filas,f=>f.quedan)+'. Aparta: 18 años '+money(r.f)+', meta del año '+money(r.a)+', gusticos '+money(r.g)+', negocio '+money(r.e)+'.')}
+ S.avisos.push('Semana guardada: hizo '+sum(filas,f=>f.hechos)+', vendió '+sum(filas,f=>f.vend)+' ('+money(sum(filas,f=>f.total))+') y le sobraron '+sum(filas,f=>f.quedan)+(espera?'. Revisa la compra para que se llenen los frascos.':'. Aparta: 18 años '+money(r.f)+', meta del año '+money(r.a)+', gusticos '+money(r.g)+', negocio '+money(r.e)+'.'))}
 
 function semanasDelMes(ym){const l=[];for(let d=monday(ym+'-01');d<=addDays(ym+'-28',7);d=addDays(d,7))if(addDays(d,6).slice(0,7)===ym)l.push(d);return l}
 // Cuenta la semana con las 5 tareas y también la de descanso que un adulto autorizó.
@@ -599,7 +602,7 @@ adulto(){const c=S.cfg;
  const pl=pendientesLogro(),s=sub||'avisos';
  const top=head('Panel del adulto')+chips([['avisos','🔔 Avisos ('+(S.solicitudes.length+S.avisos.length+pl.length)+')'],['reglas','Reglas y recetas'],['datos','Datos']],s);
  if(s==='avisos')return top+tarjetaAnio()+(S.solicitudes.length+S.avisos.length+pl.length||anioPendiente()?'':'<div class="card">No hay nada pendiente.</div>')+S.avisos.map((a,i)=>`<div class="card blue">${esc(a)}${a===AVISO_COPIA?btn('exportar','💾 Guardar copia ahora','g wide'):''}${btn('visto','Visto','s wide',i)}</div>`).join('')+
-  S.solicitudes.map(x=>`<div class="card"><b>${esc(x.texto)}</b><div><small>${x.fecha}</small></div>${soloVer()&&enviadas().includes(x.id)?'<div><b>⏳ Respuesta enviada</b></div>':`<div class="grid2">${btn('no','No','s',x.id)}${btn('si','Aprobar','g',x.id)}</div>`}</div>`).join('')+
+  S.solicitudes.map(x=>x.tipo==='compra'&&!soloVer()?revisaCompra(x):`<div class="card"><b>${esc(x.texto)}</b><div><small>${x.fecha}</small></div>${soloVer()&&enviadas().includes(x.id)?'<div><b>⏳ Respuesta enviada</b></div>':`<div class="grid2">${btn('no','No','s',x.id)}${btn('si','Aprobar','g',x.id)}</div>`}</div>`).join('')+
   pl.map(([b,n,d])=>`<div class="card"><b>Insignia ganada: ${n}</b><div><small>${d}</small></div>${btn('validarLogro','Confirmar y dar premio','o wide',b)}</div>`).join('')+
   (S.porCobrar?`<div class="card">Hay ${money(S.porCobrar)} de ventas sin entregar.${btn('diferencia','Registrar como faltante','s wide')}</div>`:'');
  if(s==='reglas')return top+`<div class="card"><b>Reglas</b>${campos.map(([k,t])=>inp('k_'+k,t,c[k])).join('')}<label for="k_nac">Fecha de nacimiento</label><input id="k_nac" type="date" value="${c.nac}"><label for="k_pin">Cambiar clave (déjalo vacío para no cambiarla)</label><input id="k_pin" type="password" inputmode="numeric" autocomplete="off">${btn('cfg','Guardar reglas','g wide')}</div>
@@ -632,20 +635,34 @@ function simula(t){const lote=costoLote(t),r=rinde(t),cu=lote/r,g=t.precio-cu,m=
  return `<div class="card green" id="simu"><b>Una tanda cuesta ${money(lote)} y salen ${r}.</b><br>Cada uno te cuesta ${money(cu)} y lo vendes en ${money(t.precio)}.<br>${g>=0?`Ganas <b>${money(g)}</b> por cada uno y <b>${money(t.precio*r-lote)}</b> por toda la tanda.`:`<b>Ojo:</b> pierdes ${money(-g)} por cada uno. Sube el precio.`}<br><b>Tu porcentaje de ganancia: ${pc}%</b><br><small>¿Cómo se calcula? Tu ganancia ÷ el precio × 100. Es decir: ${money(g)} ÷ ${money(t.precio)} = ${t.precio>0?(g/t.precio).toFixed(2).replace('.',','):'0'}, y ese número × 100 = ${pc}%. Un porcentaje dice cuánto te queda de cada $100: de cada $100 que recibes, te quedan $${pc} de ganancia. <br><b>Tu meta: ganar ${m}%.</b> Para lograrla, el precio se calcula así: lo que te cuesta cada uno ÷ (1 − ${m}÷100) = ${money(cu)} ÷ ${(1-m/100).toFixed(2).replace('.',',')} = ${money(exacto)}. Lo redondeamos a ${money(sug)}.</small></div>`}
 function simuForm(id){const sb=sabor(id),items={};Object.keys(S.insumos).forEach(k=>{const e=$id('si_'+k),q=e?Number(e.value.replace(',','.')):0;if(q>0)items[k]=q});const n=x=>{const e=$id(x);const v=e?Number(String(e.value).replace(/[$.\s]/g,'')):0;return v>=0?v:0};return {...sb,items,precio:n('sp'),extra:n('se'),rinde:n('sr'),meta:$id('sm')?n('sm'):30}}
 
-let dineroCierre='',abonoCierre='';
+let dineroCierre='';
 const numero=t=>Number(String(t).replace(/[$.\s]/g,''))||0;
 function vistaGastado(){const l=[...S.movs.filter(m=>m.cuenta==='gustos'&&m.valor<0).map(m=>[m.fecha,m.nota,-m.valor,'de mis gusticos']),...S.premios.filter(p=>p.estado==='usado').map(p=>[p.usado||p.fecha,p.destino,p.monto,'con mi premio'])].sort((a,b)=>a[0].localeCompare(b[0]));
  return `<div class="card"><b>Lo que he gastado en mis gusticos</b><span class="big">${money(sum(l,x=>x[2]))}</span>${l.slice(-10).reverse().map(([f,n,v,d])=>`<div class="row"><span>${esc(n)}<br><small>${f} · ${d}</small></span><b>${money(v)}</b></div>`).join('')||'<div>Todavía no he gastado nada.</div>'}</div>`}
-function tablaCierre(){const me=numero(dineroCierre),com=totalCompra(carro),ab=numero(abonoCierre),g=S.gpp,para=Math.max(0,S.caja+me-com-ab-g-cajaPorConfirmar()-prestadoSemana()),r=reparto(para),f=(a,v,c)=>`<tr${c?` class="${c}"`:''}><td>${a}</td><td><b>${money(v)}</b></td></tr>`;
- return `<table class="cuentas"><tr><th>Mi semana</th><th>Valor</th></tr>${f('En mi caja',S.caja)}${f('+ Me dan mis abuelitos',me)}${f('− Lo que compré',com)}${f('− Lo que pago de mi deuda',ab)}${f('− Gastos (luz, gas y cositas)',g)}${cajaPorConfirmar()?f('− Compras esperando a un adulto',cajaPorConfirmar()):''}${prestadoSemana()?f('− Préstamo de esta semana',prestadoSemana()):''}${f('= Para mis frascos',para,'fin')}${f('🐷 18 años',r.f)}${f('🎯 Meta del año',r.a)}${f('🎮 Gusticos',r.g)}${f('🚀 Crecer mi negocio',r.e)}</table>`}
+// El adulto revisa cada ítem de la compra y corrige lo que de verdad costó.
+function revisaCompra(x){return `<div class="card"><b>Compra ${x.data.modo==='caja'?'pagada con la caja':'fiada'} · revisa cada cosa</b><div><small>${x.fecha}. Marca lo que sí compró y corrige el precio si fue otro.</small></div>${Object.entries(x.data.lista).filter(([,p])=>p>0).map(([k,p])=>`<label style="justify-content:flex-start"><input type="checkbox" id="ok_${x.id}_${k}" checked> <span>${p} × ${esc(S.insumos[k].n)}</span></label><label for="pr_${x.id}_${k}"><small>¿Cuánto costó?</small></label><input id="pr_${x.id}_${k}" inputmode="numeric" autocomplete="off" value="${p*S.insumos[k].price}">`).join('')}<div class="grid2">${btn('no','No compró nada','s',x.id)}${btn('si','Aprobar lo marcado','g',x.id)}</div></div>`}
+function apruebaCompra(x){const lista={},real={};for(const [k,p] of Object.entries(x.data.lista).filter(([,p])=>p>0)){const c=$id('ok_'+x.id+'_'+k),v=$id('pr_'+x.id+'_'+k);if(c&&!c.checked)continue;lista[k]=p;if(v){if(!numero(v.value))return toast('Escribe cuánto costó '+S.insumos[k].n+'.',true);real[k]=numero(v.value)}}
+ const hay=Object.keys(lista).length,total=sum(Object.entries(lista),([k,p])=>real[k]??p*S.insumos[k].price),falta=x.data.modo==='caja'?Math.max(0,total-S.caja):0;
+ confirma(hay?'¿Aprobar la compra por '+money(total)+'?'+(falta?' En la caja faltan '+money(falta)+': quedan como deuda.':''):'No marcaste nada. ¿Rechazar la compra?',()=>{const y=S.solicitudes.find(q=>q.id===x.id);if(!y)fail('Ya se resolvió.');if(hay){y.data.lista=lista;y.data.real=real}resolver(x.id,!!hay);return hay?'Compra aprobada.':'Compra rechazada.'},'Aprobar: '+x.texto)}
+const tarjetaDeuda=()=>`<div class="card gold"><b>Todavía debo ${money(deuda())}</b><div><small>Al guardar mi semana me preguntan si voy a pagar.</small></div></div>`;
+// Solo si hay deuda: ¿vas a pagar? y cuánto.
+function preguntaDeuda(disponible,listo){const d=deuda();if(!d)return listo(0);
+ preguntar(`<b>¿Vas a pagar tu deuda?</b><div>Debes ${money(d)}.</div>`,()=>{
+  preguntar(`<b>Tu deuda es de ${money(d)}</b><label for="mdeuda">¿Cuánto le vas a meter?</label><input id="mdeuda" inputmode="numeric" autocomplete="off"><div id="mqueda"></div>`,()=>{const v=numero($id('mdeuda').value);
+   if(!v)return toast('Escribe cuánto vas a pagar.',true);if(v>d)return toast('Solo debes '+money(d)+'.',true);if(v>disponible)return toast('Para pagar solo tienes '+money(disponible)+'.',true);cerrarModal();listo(v)});
+  $id('msi').textContent='Listo';$id('mno').textContent='Volver';$id('mno').onclick=()=>preguntaDeuda(disponible,listo);
+  $id('mdeuda').oninput=e=>{const v=numero(e.target.value);$id('mqueda').textContent=v&&v<=d?'Vas a quedar debiendo '+money(d-v)+'.':''}});
+ $id('mno').onclick=()=>{cerrarModal();listo(0)}}
+function tablaCierre(){const me=numero(dineroCierre),com=totalCompra(carro),g=S.gpp,para=Math.max(0,S.caja+me-com-g-cajaPorConfirmar()-prestadoSemana()),r=reparto(para),f=(a,v,c)=>`<tr${c?` class="${c}"`:''}><td>${a}</td><td><b>${money(v)}</b></td></tr>`;
+ return `<table class="cuentas"><tr><th>Mi semana</th><th>Valor</th></tr>${f('En mi caja',S.caja)}${f('+ Me dan mis abuelitos',me)}${f('− Lo que compré',com)}${f('− Gastos (luz, gas y cositas)',g)}${cajaPorConfirmar()?f('− Compras esperando a un adulto',cajaPorConfirmar()):''}${prestadoSemana()?f('− Préstamo de esta semana',prestadoSemana()):''}${f(totalCompra(carro)||pendienteCompra()?'= Para mis frascos <small>(cuando un adulto apruebe la compra)</small>':'= Para mis frascos',para,'fin')}${f('🐷 18 años',r.f)}${f('🎯 Meta del año',r.a)}${f('🎮 Gusticos',r.g)}${f('🚀 Crecer mi negocio',r.e)}</table>`}
 function vistaSemana(){const w=semanaACerrar(),hechas=S.compras.filter(c=>c.fecha>=w),dieron=sum(S.entregas.filter(e=>e.fecha>=w),e=>e.v),cerrada=!!S.semanas[w];
  const nombres=l=>Object.entries(l).filter(([,p])=>p).map(([k,p])=>p+' '+esc(S.insumos[k].n)).join(', ');
  const guardadas=`<div class="card"><b>Lo que ya compré esta semana</b>${hechas.map(c=>`<div class="row"><span>${nombres(c.lista)}<br><small>${c.fecha}${c.modo==='fiado'?' · fiado':''}</small></span><b>${money(c.total)}</b></div>`).join('')||'<div>Todavía no hay compras guardadas.</div>'}${S.solicitudes.filter(x=>x.tipo==='compra').map(x=>espera(x.texto)).join('')}</div>`;
- if(cerrada)return guardadas+'<div class="card green">¡Esta semana ya está guardada!</div>';
+ if(cerrada)return guardadas+'<div class="card green">¡Esta semana ya está guardada!'+(S.semanas[w].espera?' Los frascos se llenan cuando un adulto revise la compra.':'')+'</div>'+(deuda()?tarjetaDeuda():'');
  return guardadas+
  `<div class="card"><b>Paso 1. ¿Compré algo más?</b><div><small>Toca + en lo que compraste. Si no compraste nada, déjalo en cero.</small></div>${Object.entries(S.insumos).map(([k,i])=>`<div class="row"><span><b>${esc(i.n)}</b><br><small>${i.size} ${i.u} · ${money(i.price)}</small></span><span class="step"><button class="s" data-a="menos" data-p="${k}" aria-label="Quitar ${esc(i.n)}">−</button><b>${carro[k]||0}</b><button class="s" data-a="mas" data-p="${k}" aria-label="Agregar ${esc(i.n)}">+</button></span></div>`).join('')}</div>
  <div class="card gold"><b>Paso 2. ¿Cuánto dinero me dieron mis abuelitos?</b><div>${S.porCobrar?'Te deben entregar '+money(S.porCobrar):dieron?'Ya anotaste '+money(dieron)+' esta semana.':'No hay ventas por entregar.'}</div><input id="cs_dinero" inputmode="numeric" autocomplete="off" aria-label="Dinero que me dieron mis abuelitos" value="${esc(dineroCierre)}"></div>
- <div class="card"><b>Paso 3. ¿Cuánto voy a pagar de lo que debo?</b><div>${deuda()?'Debo '+money(deuda()):debo()?'Un adulto todavía no confirma lo fiado.':'No debo nada.'}</div>${deuda()?`<input id="cs_abono" inputmode="numeric" autocomplete="off" aria-label="Cuánto voy a pagar de lo que debo" value="${esc(abonoCierre)}">`:''}</div>
+ ${deuda()?tarjetaDeuda():''}
  <div class="card" id="cs_tabla">${tablaCierre()}</div>
  <button class="g wide" data-a="guardarSemana" ${abierta()?'':'disabled'}>${abierta()?'⭐ Guardar mi semana':'🔒 Guardar mi semana (el domingo)'}</button>`}
 function render(){const pide=V==='inicio'&&pideEmpresa();if(pide)V='pideEmpresa';$id('app').innerHTML=(soloVer()?`<div class="card gold">👀 <b>Aquí solo se mira.</b> Se está anotando en ${esc(leeSync().nombre||'otro equipo')}.${btn('usarAqui','✏️ Anotar en este equipo','g wide')}</div>`:'')+(VIEWS[V]||VIEWS.inicio)()}
@@ -763,14 +780,16 @@ cobrar:()=>{const v=val('cobro'),n=Number(String(v).replace(/[$.\s]/g,''));const
  if(n>S.porCobrar)return confirma('Te debían '+money(S.porCobrar)+' y vas a anotar '+money(n)+' ('+money(n-S.porCobrar)+' de más). ¿Está bien?',guarda);hacer(guarda,'Anotar dinero: '+v)},
 deshacer:()=>{const u=leeUndo();if(!u)return;conAdulto('¿Deshacer esto? '+esc(u.que),()=>{const pin=S.cfg.pin;S=JSON.parse(u.antes);S.cfg.pin=pin;localStorage.removeItem(UNDO);return 'Deshecho.'},false)},
 semana:()=>{if(!abierta())return toast('El resultado de la semana se guarda los domingos.',true);V='compras';sub='semana';render();arriba()},
-guardarSemana:()=>{if(!abierta())return toast('El resultado de la semana se guarda los domingos.',true);const v=dineroCierre.trim(),ab=Number(abonoCierre.replace(/[$.\s]/g,''))||0,lista=Object.fromEntries(Object.entries(carro).filter(([,p])=>p>0)),hay=Object.keys(lista).length,n=Number(v.replace(/[$.\s]/g,''))||0;
- confirma((v?'Tus abuelitos te dieron '+money(n)+'.':S.porCobrar?'No anotaste dinero de tus abuelitos: faltan '+money(S.porCobrar)+' y le aviso a un adulto.':'')+' '+(hay?'Compraste por '+money(totalCompra(lista))+'.':'No compraste nada nuevo.')+(ab?' Pagas '+money(ab)+' de lo que debes.':debo()?' No vas a pagar nada de lo que debes.':'')+' ¿Guardo tu semana?',()=>{
+guardarSemana:()=>{if(!abierta())return toast('El resultado de la semana se guarda los domingos.',true);const v=dineroCierre.trim(),lista=Object.fromEntries(Object.entries(carro).filter(([,p])=>p>0)),hay=Object.keys(lista).length,n=Number(v.replace(/[$.\s]/g,''))||0;
+ const libre=S.caja+n-cajaPorConfirmar()-totalCompra(lista);
+ if(hay&&libre<0)return toast('No alcanza para esa compra. Si la fiaron, anótala en la pestaña Comprar.',true);
+ preguntaDeuda(Math.max(0,libre),ab=>confirma((v?'Tus abuelitos te dieron '+money(n)+'.':S.porCobrar?'No anotaste dinero de tus abuelitos: faltan '+money(S.porCobrar)+' y le aviso a un adulto.':'')+' '+(hay?'Compraste por '+money(totalCompra(lista))+'.':'No compraste nada nuevo.')+(ab?' Pagas '+money(ab)+' de tu deuda y quedas debiendo '+money(deuda()-ab)+'.':deuda()?' No vas a pagar tu deuda: sigues debiendo '+money(deuda())+'.':'')+' ¿Guardo tu semana?',()=>{
   if(n)cobrar(v);
-  if(hay){comprar(lista,'caja');S.avisos.push('Compras de la semana anotadas: '+money(totalCompra(lista))+' ('+Object.entries(lista).map(([k,p])=>p+' '+S.insumos[k].n).join(', ')+').')}
+  if(hay)pedir('compra','semana-'+semanaACerrar(),'Compra de la semana por '+money(totalCompra(lista))+': '+Object.entries(lista).map(([k,p])=>p+' '+S.insumos[k].n).join(', '),{lista,modo:'caja'});
   if(ab){pagarDeuda(ab);S.avisos.push('Pagó '+money(ab)+' de lo que debía al guardar la semana.')}
-  if(S.gpp&&S.gpp<=S.caja)pagarGastos();
-  cerrarSemana();carro={};dineroCierre='';abonoCierre='';V='fabrica';sub='';setTimeout(()=>{fiesta();arriba()},50);
-  const r=S.semanas[Object.keys(S.semanas).sort().pop()].r;return r.t?'¡Semana guardada! A tus frascos entraron '+money(r.t)+'.':'¡Semana guardada! Esta vez no quedó ganancia para los frascos.'})},
+  if(!pendienteCompra()&&S.gpp&&S.gpp<=S.caja)pagarGastos();
+  cerrarSemana();carro={};dineroCierre='';V='fabrica';sub='';setTimeout(()=>{fiesta();arriba()},50);
+  const r=S.semanas[Object.keys(S.semanas).sort().pop()].r;return (pendienteCompra()?'¡Semana guardada! Un adulto revisa tu compra y luego se llenan los frascos.':r.t?'¡Semana guardada! A tus frascos entraron '+money(r.t)+'.':'¡Semana guardada! Esta vez no quedó ganancia para los frascos.')+(deuda()?' Todavía debes '+money(deuda())+'.':'')}))},
 abrirHoy:()=>hacer(()=>{S.abre=iso();return 'Hoy se puede guardar la semana.'},false),
 visto:i=>hacer(()=>{S.avisos.splice(+i,1);return 'Listo.'},false),
 leer:()=>decir(V==='inicio'?'inicio':V),
@@ -795,7 +814,7 @@ recuperado:id=>conAdulto('¿La ganancia ya recuperó la inversión?',()=>{S.plan
 marcar:k=>{const i=+k,w=monday();hacer(()=>{S.marcadas[w]=[...(S.marcadas[w]||[]),i];return pedir('mision',w+'-'+i,'Misión hecha: '+MISIONES[i][0],{w,i})})},
 validarMision:k=>{const i=+k,w=monday();conAdulto('¿Sí hizo: '+MISIONES[i][0]+'?',()=>{const s=S.solicitudes.find(s=>s.tipo==='mision'&&s.clave===w+'-'+i);resolver(s.id,true)})},
 validarLogro:b=>conAdulto('¿Confirmar la insignia '+BADGES.find(x=>x[0]===b)[1]+'?',()=>validarLogro(b)),
-si:id=>confirma('¿Aprobar?',()=>{resolver(id,true);return 'Aprobado.'},'Aprobar: '+((S.solicitudes.find(x=>x.id===id)||{}).texto||'')),
+si:id=>{const x=S.solicitudes.find(q=>q.id===id);if(x&&x.tipo==='compra')return apruebaCompra(x);confirma('¿Aprobar?',()=>{resolver(id,true);return 'Aprobado.'},'Aprobar: '+((S.solicitudes.find(x=>x.id===id)||{}).texto||''))},
 no:id=>confirma('¿Rechazar este pedido?',()=>{resolver(id,false);return 'Rechazado.'},'Rechazar: '+((S.solicitudes.find(x=>x.id===id)||{}).texto||'')),
 estadoNeg:p=>{const [id,e]=p.split('|');conAdulto('¿Cambiar el negocio a: '+e+'?',()=>{negocio(id).estado=e;if(S.negocios.filter(n=>n.estado==='activo').length>=2)logro('B22');if(S.negocios.filter(n=>n.estado==='activo').length>=4)logro('B24')})},
 descanso:()=>conAdulto('Cambiar semana de descanso',()=>cambiaDescanso(monday())),
@@ -836,7 +855,7 @@ ejemplo:()=>confirma('¿Reemplazar los datos por un ejemplo?',()=>{const pin=S.c
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){V=g.dataset.go;sub=g.dataset.p||'';if(V!=='adulto')adulto=false;render();revisarAnio();if(!g.dataset.p)scrollTo(0,0);return}
  const a=e.target.closest('[data-a]');if(a){if(soloVer()&&['si','no','validarLogro'].includes(a.dataset.a))return responder(a.dataset.a,a.dataset.p);if(soloVer()&&!PERMITIDO_MIRANDO.has(a.dataset.a))return toast(AVISO_MIRAR,true);A[a.dataset.a](a.dataset.p)}});
 document.addEventListener('input',e=>{const t=e.target;
- if(t.id==='cs_dinero'||t.id==='cs_abono'){if(t.id==='cs_dinero')dineroCierre=t.value;else abonoCierre=t.value;$id('cs_tabla').innerHTML=tablaCierre()}
+ if(t.id==='cs_dinero'){dineroCierre=t.value;$id('cs_tabla').innerHTML=tablaCierre()}
  if(t.id==='enom')guardaBorrador({nombre:t.value});if(t.id==='edesc')guardaBorrador({desc:t.value});if(t.id==='efec')guardaBorrador({fecha:t.value});if(t.name==='etipo')guardaBorrador({tipo:t.value});
  if(arguEdit&&/^(si_.+|sp|se|sr|sm)$/.test(t.id||'')){const c=$id('simu');if(c)c.outerHTML=simula(simuForm(arguEdit))}
  if(t.dataset.live){const k=t.dataset.live;if(t.id==='c_'+k)t.dataset.tocado=t.value===''?'':1;revisar(k)}});
@@ -844,7 +863,7 @@ document.addEventListener('change',async e=>{if(e.target.id==='efoto'){try{const
  if(e.target.checked&&i<0)s.checks.push(k);if(!e.target.checked&&i>=0)s.checks.splice(i,1);save();render()});
 S=load();save();render();
 addEventListener('online',()=>{programarDrive();programarCorreo();revisarAnio();revisarEquipos()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!$id('efoto'))render();revisarAnio();revisarEquipos()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!$id('efoto')&&!document.querySelector('[id^="pr_"]'))render();revisarAnio();revisarEquipos()}});
 setInterval(revisarEquipos,60000);
 revisarAnio();
 programarCorreo();
