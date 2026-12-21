@@ -146,11 +146,11 @@ const MISIONES=[['Esta semana conté mis bolis','¿Cuántos me quedan?','box'],[
 /* ---------- datos (la app empieza en cero) ---------- */
 const ins=(n,u,size,price)=>({n,u,size,price,stock:0,valor:0,fiado:0});
 function blank(){return{
- cfg:{gastoV2:true,lote:10,gasto:100,exp:20,futuro:50,anual:30,meta:100000,tasa:6,nac:'2020-01-01',pin:'',precioMaxKlim:800,cena:40000},
+ cfg:{lote:10,exp:20,futuro:50,anual:30,meta:100000,tasa:6,nac:'2020-01-01',pin:'',precioMaxKlim:800,cena:40000},
  insumos:{agua:ins('Agua','ml',5000,2700),bolsas:ins('Bolsas','u',50,1800),frutino:ins('Frutiño','sobre',1,1200),limon:ins('Limón','u',1,500),condensada:ins('Leche condensada','g',300,4200),klim:ins('Leche KLIM','g',840,47000),crema:ins('Crema de leche','g',200,2400),bocadillo:ins('Bocadillo','g',280,600),gelatina:ins('Gelatina de limón','g',14,1800),panela:ins('Panela','u',1,2200)},
  sabores:[
   {id:'rojo',neg:'n1',n:'Frutos rojos',color:'#E84967',precio:600,extra:0,activo:true,checks:[],items:{agua:1000,frutino:1,limon:1,condensada:65,bolsas:10}},
-  {id:'klim',neg:'n1',n:'Leche KLIM',color:'#E4C387',precio:800,extra:300,activo:true,checks:[],items:{agua:600,klim:65,crema:25,bolsas:10}},
+  {id:'klim',neg:'n1',n:'Leche KLIM',color:'#E4C387',precio:800,extra:0,activo:true,checks:[],items:{agua:600,klim:65,crema:25,bolsas:10}},
   {id:'gel',neg:'n1',n:'Gelatina de limón',color:'#83BF43',precio:500,extra:0,activo:true,checks:[],items:{agua:1000,gelatina:14,bolsas:10}},
   {id:'panela',neg:'n1',n:'Aguapanela',color:'#B17A40',precio:800,extra:0,activo:true,checks:[],items:{agua:1000,panela:1,limon:3,bolsas:10}}],
  negocios:[{id:'n1',tipo:'bolis',nombre:'',desc:'',foto:'',fecha:iso(),estado:'activo'}],
@@ -280,8 +280,7 @@ const guardaBorrador=(o)=>{try{sessionStorage.setItem('mpe_bor',JSON.stringify({
 const formEmpresa=(n0,t)=>{const b=n0.nombre?{}:borrador(),n={...n0,nombre:b.nombre||n0.nombre,tipo:b.tipo||n0.tipo,desc:b.desc||n0.desc,fecha:b.fecha||n0.fecha,foto:b.foto||n0.foto};return `<div class="card"><b>${t}</b>${inp('enom','¿Cómo se llama tu empresa?',n.nombre,false)}<div style="margin-top:10px"><b>¿Qué voy a vender?</b><div class="grid2">${[['bolis','Bolis'],['algodon','Algodones'],['torta','Mini tortas'],['crispetas','Crispetas'],['otro','Otra cosa']].map(([k,x])=>`<label><input type="radio" name="etipo" value="${k}" ${n.tipo===k?'checked':''}> ${x}</label>`).join('')}</div></div>${inp('edesc','¿De qué trata?',n.desc,false)}<label for="efec">¿Cuándo la creé?</label><input id="efec" type="date" value="${n.fecha}"><label for="efoto">Mi foto o logo</label><input id="efoto" type="file" accept="image/*"><div id="evista">${n.foto?`<img class="foto" src="${n.foto}" alt="">`:''}</div>${btn('guardarEmpresa','Guardar','g wide',n0.id)}</div>`};
 const disponibles=id=>sum(S.lotes.filter(l=>l.sabor===id),l=>l.left);
 const costoInsumo=(k,q)=>{const i=S.insumos[k],hay=Math.min(q,i.stock);return (hay?i.valor/i.stock*hay:0)+i.price/i.size*(q-hay)};
-const gastoDe=sb=>sb.gastos?S.cfg.gasto:0;
-const costoLote=sb=>sum(Object.entries(sb.items),([k,q])=>costoInsumo(k,q))+sb.extra+gastoDe(sb);
+const costoLote=sb=>sum(Object.entries(sb.items),([k,q])=>costoInsumo(k,q));
 const metaGan=sb=>{const m=Number(sb.meta);return m>=0&&m<100&&sb.meta!==undefined&&sb.meta!==''?m:30};
 const rinde=sb=>Math.max(1,Math.floor(sb.rinde)||S.cfg.lote);
 const costoUnit=sb=>costoLote(sb)/rinde(sb);
@@ -296,7 +295,7 @@ function capital(){const need={},hay={};
   Object.entries(x.items).forEach(([k,q])=>need[k]=(need[k]||0)+q*veces)});
  S.solicitudes.filter(x=>x.tipo==='compra').forEach(x=>Object.entries(x.data.lista).forEach(([k,p])=>hay[k]=(hay[k]||0)+p*S.insumos[k].size));
  return Math.round(sum(Object.entries(need),([k,q])=>{const i=S.insumos[k];return Math.max(0,q-i.stock-Math.max(0,(hay[k]||0)-(i.debe||0)))*i.price/i.size}))}
-const resto=()=>S.caja+S.porCobrar-debo()-S.gpp-capital();
+const resto=()=>S.caja+S.porCobrar-debo()-capital();
 const stockValor=()=>sum(Object.values(S.insumos),i=>i.valor);
 const ventasTot=()=>sum(S.ventas,v=>v.total);
 const unidades=()=>sum(S.ventas,v=>v.n);
@@ -322,18 +321,16 @@ function comprar(lista,modo,real){const cuesta=(k,p)=>real&&real[k]!==undefined?
 function marcaSola(i,w=monday()){const m=S.marcadas[w]||[];if((S.misiones[w]||[]).includes(i)||m.includes(i)||S.solicitudes.some(s=>s.tipo==='mision'&&s.clave===w+'-'+i))return;S.marcadas[w]=[...m,i];pedir('mision',w+'-'+i,'Misión hecha: '+MISIONES[i][0],{w,i})}
 // «Inversión recuperada»: cuando lo ganado desde que compró el equipo alcanza lo que costó.
 function recupera(){S.planes.filter(p=>p.estado==='comprado').forEach(p=>{if(!p.desde)p.desde=iso();if(sum(S.ventas.filter(v=>v.fecha>=p.desde),v=>v.total-v.costo)>=p.costo){p.estado='recuperado';logro('B23')}})}
-function anotaGasto(g){if(!g)return;const c=S.creditos.find(c=>c.nota==='Gastos'&&c.saldo>0);if(c){c.monto+=g;c.saldo+=g}else S.creditos.push({id:uid(),monto:g,saldo:g,fecha:iso(),nota:'Gastos',pagos:[]})}
 function producir(id,n){
  const sb=sabor(id),neg=negocio(sb.neg);n=entero(n,'Escribe cuántos hiciste.');
  if(!n||n>200)fail('Escribe cuántos hiciste.');
  if(!sb.activo)fail('Un adulto debe activar este sabor primero.');
  if(neg.estado!=='activo')fail('Este negocio no está activo.');
- const k0=n/rinde(sb);let costo=(sb.extra+gastoDe(sb))*k0,propio=!!S.insignias.B03;
+ const k0=n/rinde(sb);let costo=0,propio=!!S.insignias.B03;
  Object.entries(sb.items).forEach(([k,q])=>{const i=S.insumos[k],usa=q*k0;costo+=costoInsumo(k,usa);
   const del=Math.min(usa,i.stock);if(del<usa-1e-6){propio=false;if(S.solicitudes.some(x=>x.tipo==='compra'&&x.data.lista[k]))i.debe=(i.debe||0)+usa-del}
   if(i.fiado>0){propio=false;i.fiado=Math.max(0,i.fiado-del)}
   if(del){i.valor-=i.valor/i.stock*del;i.stock-=del}if(i.stock<1e-6){i.stock=0;i.valor=0}});
- anotaGasto(Math.round((sb.extra+gastoDe(sb))*k0));
  S.lotes.push({id:uid(),sabor:id,fecha:iso(),qty:n,left:n,lost:0,unit:costo/n,precio:sb.precio});
  sb.checks=[];logro('B01');if(propio)logro('B04');}
 
@@ -359,12 +356,11 @@ function abonar(id,v){const c=S.creditos.find(c=>c.id===id);v=entero(v,'Escribe 
  if(!c||!c.saldo)fail('Ese préstamo ya está pagado.');if(!v)fail('Escribe cuánto.');
  if(v>c.saldo)fail('Solo debes '+money(c.saldo)+'.');if(v>S.caja)fail('En la caja solo hay '+money(S.caja)+'.');
  c.saldo-=v;S.caja-=v;c.pagos.push({fecha:iso(),v});
- if(!c.saldo&&c.nota!=='Gastos'){S.insignias.B08=S.insignias.B08||iso();S.validadas.B08=true;premio('B08-'+c.id,'Bono x Insignia','Préstamo pagado',10000)}}
+ if(!c.saldo){S.insignias.B08=S.insignias.B08||iso();S.validadas.B08=true;premio('B08-'+c.id,'Bono x Insignia','Préstamo pagado',10000)}}
 function pagarDeuda(v){v=entero(v,'Escribe cuánto.');if(!v)fail('Escribe cuánto.');
  if(v>deuda())fail('Solo debes '+money(deuda())+'.');if(v>S.caja)fail('En la caja solo hay '+money(S.caja)+'.');
  for(const c of S.creditos.filter(c=>c.saldo>0)){const q=Math.min(v,c.saldo);abonar(c.id,q);v-=q;if(!v)break}}
 function prestamo(v){v=entero(v,'Escribe el valor.');if(!v)fail('Escribe el valor.');S.creditos.push({id:uid(),monto:v,saldo:v,fecha:iso(),nota:'Préstamo',pagos:[]});S.caja+=v}
-function pagarGastos(){if(!S.gpp)fail('No hay gastos por pagar.');if(S.gpp>S.caja)fail('No alcanza la caja.');S.caja-=S.gpp;S.gastos.push({fecha:iso(),v:S.gpp});S.gpp=0}
 
 function premio(id,tipo,motivo,monto){if(!S.premios.some(p=>p.id===id))S.premios.push({id,tipo,motivo,monto,fecha:iso(),estado:'pendiente'})}
 function logro(b){if(!S.insignias[b])S.insignias[b]=iso()}
@@ -381,7 +377,7 @@ function pedir(tipo,clave,texto,data){if(S.solicitudes.some(s=>s.tipo===tipo&&s.
  S.solicitudes.push({id:uid(),tipo,clave,texto,data,fecha:iso()});return '🔔 Listo, le avisé a un adulto.'}
 const esperando=(tipo,clave)=>S.solicitudes.some(s=>s.tipo===tipo&&s.clave===clave);
 const EJECUTAR={
- compra:d=>comprar(d.lista,d.modo,d.real),abono:d=>d.id?abonar(d.id,d.v):pagarDeuda(d.v),prestamo:d=>prestamo(d.v),gastos:()=>pagarGastos(),salario:()=>pagarSalario(),
+ compra:d=>comprar(d.lista,d.modo,d.real),abono:d=>d.id?abonar(d.id,d.v):pagarDeuda(d.v),prestamo:d=>prestamo(d.v),salario:()=>pagarSalario(),
  gusto:d=>{mover('gustos',-d.v,d.n);logro('B11')},bono:d=>{const p=S.premios.find(p=>p.id===d.id);p.estado='usado';p.destino=d.n;p.usado=iso()},mision:d=>validarMision(d.w,d.i),
  negocio:d=>{negocio(d.id).estado='activo';const a=S.negocios.filter(n=>n.estado==='activo').length;if(a>=2)logro('B22');if(a>=4)logro('B24')},
  plan:d=>{S.planes.find(p=>p.id===d.id).estado='aprobado';logro('B20')}};
@@ -547,7 +543,7 @@ dinero(){const s=sub||'cuentas';const c=chips([['cuentas','Mis cuentas'],['salar
   <div class="card gold"><b>¿Ya pagaste o abonaste?</b>${pend.filter(x=>x.tipo==='abono').map(x=>espera(esc(x.texto))).join('')||inp('ab','¿Cuánto abonaste?')+`<div class="grid2">${btn('abonar','Aboné una parte','o')}${btn('pagado','Ya pagué todo','g')}</div>`}<div><small>En tu caja hay ${money(S.caja)}.</small></div></div>
   <div class="card medal">${medal('hand','#D69B22',!!S.insignias.B08&&!falta)}<b>${falta?'Mi insignia está gris hasta pagar todo':S.insignias.B08?'¡Deuda superada!':'No debo nada'}</b></div>
   <div class="card">${esperando('prestamo','p')?espera('Mi préstamo nuevo'):inp('pv','¿Necesitas dinero prestado? Escribe cuánto')+btn('pedirPrestamo','Pedir préstamo','wide')}</div>`+
-  hist(S.creditos.flatMap(x=>[[x.fecha+' · '+(x.nota==='Préstamo'?'préstamo':x.nota==='Gastos'?'gastos varios':'fiado'),money(x.monto)],...x.pagos.map(p=>[p.fecha+' · pago',money(p.v)])]),'Historial')}
+  hist(S.creditos.flatMap(x=>[[x.fecha+' · '+(x.nota==='Préstamo'?'préstamo':'fiado'),money(x.monto)],...x.pagos.map(p=>[p.fecha+' · pago',money(p.v)])]),'Historial')}
  return head('Mi dinero')+c+vistaDestino()+
  `<div class="card"><div class="row"><span>He vendido en total</span><b>${money(ventasTot())}</b></div></div>
  <div class="card"><div class="row"><span>Ingredientes guardados</span><b>${money(stockValor())}</b></div></div>
@@ -591,7 +587,7 @@ empresa(){const s=sub||'negocios',c=chips([['negocios','Mis negocios'],['anio','
 adulto(){const c=S.cfg;
  if(!adulto&&sinClave())return head('Soy adulto')+`<div class="card"><b>Crea tu clave de adulto</b><div>De 4 a 8 números. No la compartas con el niño y anótala: sin ella no se abre el panel.</div><label for="pin1">Clave nueva</label><input id="pin1" type="password" inputmode="numeric" autocomplete="off"><label for="pin2">Repite la clave</label><input id="pin2" type="password" inputmode="numeric" autocomplete="off"><label for="nac1">Fecha de nacimiento del niño</label><input id="nac1" type="date">${btn('crearClave','Crear clave','wide')}</div>`;
  if(!adulto)return head('Soy adulto')+`<div class="card"><label for="pin">Clave</label><input id="pin" type="password" inputmode="numeric" autocomplete="off">${btn('entrar','Entrar','wide')}</div>`;
- const campos=[['lote','Unidades por receta'],['gasto','Luz, gas y otros por receta'],['exp','% de la ganancia para crecer'],['futuro','% del salario a 18 años'],['anual','% del salario a la meta del año'],['meta','Meta del año'],['tasa','Interés de ejemplo (% al año)'],['cena','Presupuesto de la cena']];
+ const campos=[['lote','Unidades por receta'],['exp','% de la ganancia para crecer'],['futuro','% del salario a 18 años'],['anual','% del salario a la meta del año'],['meta','Meta del año'],['tasa','Interés de ejemplo (% al año)'],['cena','Presupuesto de la cena']];
  const pl=pendientesLogro(),s=sub||'avisos';
  const top=head('Panel del adulto')+chips([['avisos','🔔 Avisos ('+(S.solicitudes.length+S.avisos.length+porRevisar().length+pl.length)+')'],['reglas','Reglas y recetas'],['datos','Datos']],s);
  if(s==='avisos')return top+tarjetaAnio()+(S.solicitudes.length+S.avisos.length+porRevisar().length+pl.length||anioPendiente()?'':'<div class="card">No hay nada pendiente.</div>')+porRevisar().map(tarjetaBono).join('')+S.avisos.map((a,i)=>`<div class="card blue">${esc(a)}${a===AVISO_COPIA?btn('exportar','💾 Guardar copia ahora','g wide'):''}${btn('visto','Visto','s wide',i)}</div>`).join('')+
@@ -599,7 +595,7 @@ adulto(){const c=S.cfg;
   pl.map(([b,n,d])=>`<div class="card"><b>Insignia ganada: ${n}</b><div><small>${d}</small></div>${btn('validarLogro','Confirmar y dar premio','o wide',b)}</div>`).join('')+
   (S.porCobrar?`<div class="card">Hay ${money(S.porCobrar)} de ventas sin entregar.${btn('diferencia','Registrar como faltante','s wide')}</div>`:'');
  if(s==='reglas')return top+`<div class="card"><b>Reglas</b>${campos.map(([k,t])=>inp('k_'+k,t,c[k])).join('')}<label for="k_nac">Fecha de nacimiento</label><input id="k_nac" type="date" value="${c.nac}"><label for="k_pin">Cambiar clave (déjalo vacío para no cambiarla)</label><input id="k_pin" type="password" inputmode="numeric" autocomplete="off">${btn('cfg','Guardar reglas','g wide')}</div>
-  ${S.sabores.map(x=>`<div class="card"><div class="row"><b><span style="color:${x.color}">●</span> ${esc(x.n)} · ${money(x.precio)}</b>${btn('editar',arguEdit===x.id?'Cerrar':'Editar','s',x.id)}</div>${arguEdit===x.id?`${inp('sp','Precio de venta',x.precio)}${inp('se','Otros costos (azúcar…)',x.extra)}${inp('sr','¿Cuántos salen con esta receta?',rinde(x))}${inp('sm','¿Qué porcentaje de ganancia quieres? (%)',metaGan(x))}${Object.entries(S.insumos).map(([k,i])=>inp('si_'+k,i.n+' ('+i.u+')',x.items[k]||0,false)).join('')}<label><input type="checkbox" id="sg" ${x.gastos?'checked':''}> ¿Ocupas otros gastos? (gas, luz… ${money(S.cfg.gasto)} por tanda)</label><label><input type="checkbox" id="sa" ${x.activo?'checked':''}> Activo (ya puede fabricarse)</label>${simula(x)}${btn('receta','Guardar receta','g wide',x.id)}`:''}</div>`).join('')}
+  ${S.sabores.map(x=>`<div class="card"><div class="row"><b><span style="color:${x.color}">●</span> ${esc(x.n)} · ${money(x.precio)}</b>${btn('editar',arguEdit===x.id?'Cerrar':'Editar','s',x.id)}</div>${arguEdit===x.id?`${inp('sp','Precio de venta',x.precio)}${inp('sr','¿Cuántos salen con esta receta?',rinde(x))}${inp('sm','¿Qué porcentaje de ganancia quieres? (%)',metaGan(x))}${Object.entries(S.insumos).map(([k,i])=>inp('si_'+k,i.n+' ('+i.u+')',x.items[k]||0,false)).join('')}<label><input type="checkbox" id="sa" ${x.activo?'checked':''}> Activo (ya puede fabricarse)</label>${simula(x)}${btn('receta','Guardar receta','g wide',x.id)}`:''}</div>`).join('')}
   <div class="card"><b>Nuevo ingrediente</b>${inp('gn','Nombre','',false)}${inp('gu','Unidad (g, ml, u, sobre)','',false)}${inp('gs','¿Cuánto trae el paquete?')}${inp('gp','¿Cuánto cuesta?')}${btn('ingrediente','Agregar ingrediente','g wide')}</div>
   <div class="card"><b>Precios de ingredientes</b>${Object.entries(S.insumos).map(([k,i])=>inp('ip_'+k,i.n+' · '+i.size+' '+i.u,i.price)).join('')}${btn('precios','Guardar precios','g wide')}</div>`;
  return top+tarjetaDrive()+`<div class="card"><b>Abrir la semana hoy</b><div>Para probar, o si no se guardó el domingo.</div>${btn('abrirHoy',abierta()?'Hoy ya está abierta':'Abrir hoy','g wide')}</div><div class="card"><b>Pérdidas y regalos</b><div>${S.sabores.map((x,i)=>`<label><input type="radio" name="ls" value="${x.id}" ${i?'':'checked'}> ${esc(x.n)} (${disponibles(x.id)})</label>`).join('')}</div>${inp('ln','Cantidad')}${inp('lm','Motivo','',false)}${btn('perdida','Registrar','s wide')}</div>
@@ -626,7 +622,7 @@ function grafico(p,hasta){
 const movs=c=>hist(S.movs.filter(m=>m.cuenta===c).map(m=>[m.fecha+' · '+esc(m.nota),money(m.valor)]),'Movimientos');
 function simula(t){const lote=costoLote(t),r=rinde(t),cu=lote/r,g=t.precio-cu,m=metaGan(t),exacto=cu/(1-m/100),sug=Math.ceil(exacto/50)*50,pc=t.precio>0?Math.round(g/t.precio*100):0;
  return `<div class="card green" id="simu"><b>Una tanda cuesta ${money(lote)} y salen ${r}.</b><br>Cada uno te cuesta ${money(cu)} y lo vendes en ${money(t.precio)}.<br>${g>=0?`Ganas <b>${money(g)}</b> por cada uno y <b>${money(t.precio*r-lote)}</b> por toda la tanda.`:`<b>Ojo:</b> pierdes ${money(-g)} por cada uno. Sube el precio.`}<br><b>Tu porcentaje de ganancia: ${pc}%</b><br><small>¿Cómo se calcula? Tu ganancia ÷ el precio × 100. Es decir: ${money(g)} ÷ ${money(t.precio)} = ${t.precio>0?(g/t.precio).toFixed(2).replace('.',','):'0'}, y ese número × 100 = ${pc}%. Un porcentaje dice cuánto te queda de cada $100: de cada $100 que recibes, te quedan $${pc} de ganancia. <br><b>Tu meta: ganar ${m}%.</b> Para lograrla, el precio se calcula así: lo que te cuesta cada uno ÷ (1 − ${m}÷100) = ${money(cu)} ÷ ${(1-m/100).toFixed(2).replace('.',',')} = ${money(exacto)}. Lo redondeamos a ${money(sug)}.</small></div>`}
-function simuForm(id){const sb=sabor(id),items={};Object.keys(S.insumos).forEach(k=>{const e=$id('si_'+k),q=e?Number(e.value.replace(',','.')):0;if(q>0)items[k]=q});const n=x=>{const e=$id(x);const v=e?Number(String(e.value).replace(/[$.\s]/g,'')):0;return v>=0?v:0};return {...sb,items,precio:n('sp'),extra:n('se'),rinde:n('sr'),meta:$id('sm')?n('sm'):30,gastos:!!($id('sg')&&$id('sg').checked)}}
+function simuForm(id){const sb=sabor(id),items={};Object.keys(S.insumos).forEach(k=>{const e=$id('si_'+k),q=e?Number(e.value.replace(',','.')):0;if(q>0)items[k]=q});const n=x=>{const e=$id(x);const v=e?Number(String(e.value).replace(/[$.\s]/g,'')):0;return v>=0?v:0};return {...sb,items,precio:n('sp'),rinde:n('sr'),meta:$id('sm')?n('sm'):30}}
 
 let dineroCierre='';
 const numero=t=>Number(String(t).replace(/[$.\s]/g,''))||0;
@@ -648,20 +644,20 @@ function preguntaDeuda(disponible,listo){const d=deuda();if(!d)return listo(0);
  $id('mno').onclick=()=>{cerrarModal();listo(0)}}
 function vistaDestino(){const w=monday(),f=(a,v,cl)=>`<tr${cl?` class="${cl}"`:''}><td>${a}</td><td><b>${money(v)}</b></td></tr>`,
   vend=sum(S.ventas.filter(v=>v.fecha>=w),v=>v.total),compras=S.compras.filter(c=>c.fecha>=w&&c.modo==='caja'),com=sum(compras,c=>c.total),
-  pag=sum(S.creditos.flatMap(c=>c.pagos).filter(p=>p.fecha>=w),p=>p.v),gas=sum(S.gastos.filter(g=>g.fecha>=w),g=>g.v),q=vend-com-pag-gas,
+  pag=sum(S.creditos.flatMap(c=>c.pagos).filter(p=>p.fecha>=w),p=>p.v),q=vend-com-pag,
   ret=S.retiros.filter(r=>r.fecha>=w),j={f:sum(ret,r=>r.f),a:sum(ret,r=>r.a),g:sum(ret,r=>r.g),e:sum(ret,r=>r.e)},
   donde=j.f+j.a+j.g+j.e+S.caja+S.porCobrar,otro=donde-q,cosas=compras.flatMap(c=>Object.entries(c.lista).filter(([,p])=>p).map(([k,p])=>p+' '+esc(S.insumos[k].n))).join(', ');
  return `<div class="card"><b>¿A dónde se fue lo que vendí?</b><table class="cuentas"><tr><th>Mi semana</th><th>Valor</th></tr>
- ${f('Todo lo que vendí',vend)}${f('− Lo que compré'+(cosas?`<br><small>${cosas}</small>`:''),com)}${f('− Lo que pagué de mi deuda',pag)}${gas?f('− Gastos que pagué',gas):''}
+ ${f('Todo lo que vendí',vend)}${f('− Lo que compré'+(cosas?`<br><small>${cosas}</small>`:''),com)}${f('− Lo que pagué de mi deuda',pag)}
  ${f(q<0?`= Me queda <small>(gasté ${money(-q)} más de lo que vendí)</small>`:'= Me queda',Math.max(0,q),'total')}</table></div>
  <div class="card"><b>¿Dónde está mi dinero?</b><table class="cuentas"><tr><th>Lugar</th><th>Valor</th></tr>
  ${f('🐷 18 años',j.f)}${f('🎯 Meta del año',j.a)}${f('🎮 Gusticos',j.g)}${f('🚀 Crecer mi negocio',j.e)}${f('👛 En mi caja, sin repartir',S.caja)}${S.porCobrar?f('⏳ Me deben entregar',S.porCobrar):''}${f('= En total',donde,'total')}</table>
  ${otro>0&&q>=0?`<small>Hay ${money(otro)} más que lo que quedó: es dinero que ya tenía, me dieron de más o me prestaron.</small>`:''}<small>Todavía debo ${money(debo())}.</small></div>`}
 function explicaDomingo(w){const x=S.semanas[w],fin=addDays(w,6),en=y=>y.fecha>=w&&y.fecha<=fin,vend=sum(x.filas,f=>f.total),com=sum(S.compras.filter(c=>en(c)&&c.modo==='caja'),c=>c.total),pag=sum(S.creditos.flatMap(c=>c.pagos).filter(en),p=>p.v),rep=x.r.t||0;
  return `<div>Vendí <b>${money(vend)}</b>. Compré <b>${money(com)}</b>${pag?` y pagué <b>${money(pag)}</b> de mi deuda`:''}. A mis frascos entraron <b>${money(rep)}</b>.${x.espera?' Falta que un adulto revise la compra.':''}</div>`}
-function vistaQueDebo(){const de=f=>S.creditos.filter(c=>c.saldo>0&&f(c)),pre=de(c=>c.nota==='Préstamo'),gas=de(c=>c.nota==='Gastos'),fia=de(c=>c.nota!=='Préstamo'&&c.nota!=='Gastos'),porConf=fiadoPorConfirmar();
+function vistaQueDebo(){const de=f=>S.creditos.filter(c=>c.saldo>0&&f(c)),pre=de(c=>c.nota==='Préstamo'),fia=de(c=>c.nota!=='Préstamo'),porConf=fiadoPorConfirmar();
  const fila=(t,det,v)=>`<div class="row"><span>${t}<br><small>${det}</small></span><b>${money(v)}</b></div>`;
- return `<div class="card"><b>¿Qué debo?</b>${fila('💵 Préstamo','Dinero que me prestaron',sum(pre,c=>c.saldo))}${fila('🛒 Fiado',porConf?'Incluye '+money(porConf)+': falta que un adulto confirme':'Ingredientes que me fiaron',sum(fia,c=>c.saldo)+porConf)}${fila('💡 Gastos varios','Luz, gas y cositas que no he pagado',sum(gas,c=>c.saldo))}<div class="row"><b>Total</b><b>${money(debo())}</b></div></div>`}
+ return `<div class="card"><b>¿Qué debo?</b>${fila('💵 Préstamo','Dinero que me prestaron',sum(pre,c=>c.saldo))}${fila('🛒 Fiado',porConf?'Incluye '+money(porConf)+': falta que un adulto confirme':'Ingredientes que me fiaron',sum(fia,c=>c.saldo)+porConf)}<div class="row"><b>Total</b><b>${money(debo())}</b></div></div>`}
 // Explica con palabras sencillas por qué los frascos se llenaron o no.
 function porQueFrascos(){const w=monday(),x=S.semanas[w],caja=S.caja,t=[];let boton='';
  if(x&&x.espera)t.push('Un adulto todavía no revisa tu compra. Cuando la apruebe, se llenan.');
@@ -678,8 +674,7 @@ const FRASCO={futuro:'Mis 18 años',anual:'Mi meta del año',empresa:'Crecer mi 
 function pasaBono(p,k){mover(p.destino,-p.monto,'Cambié de frasco: '+p.motivo);p.destino=k;mover(k,p.monto,'Premio: '+p.motivo)}
 const tarjetaBono=p=>`<div class="card blue"><div>Guardó el premio "${esc(p.motivo)}" (${money(p.monto)}) en el frasco: <b>${FRASCO[p.destino]}</b>. Aparta ese dinero.</div>${soloVer()?'':`<div class="grid2">${btn('cambiarFrasco','Cambiar de frasco','s',p.id)}${btn('aprobarBono','Aprobar','g',p.id)}</div>`}</div>`;
 // Avisos de antes (con «Visto») pasan a aprobarse; y el cambio que pidió la mamá para «Mi primera venta».
-function arreglaGastos(){if(S.cfg.gastoV2)return;S.cfg.gastoV2=true;S.cfg.gasto=100;
- S.creditos.forEach(c=>{if(c.nota==='Gastos'){c.saldo=0;c.monto=sum(c.pagos,p=>p.v)}});S.creditos=S.creditos.filter(c=>c.nota!=='Gastos'||c.monto)}
+function arreglaGastos(){S.gpp=0;S.gastos=[];S.creditos=S.creditos.filter(c=>c.nota!=='Gastos');S.sabores.forEach(x=>{x.extra=0;delete x.gastos});S.solicitudes=S.solicitudes.filter(x=>x.tipo!=='gastos')}
 function arreglaBonos(){S.premios.filter(p=>p.estado==='ahorrado').forEach(p=>{const i=S.avisos.findIndex(a=>a.startsWith('Guardó el premio "'+p.motivo+'"'));if(i>=0){S.avisos.splice(i,1);p.revisar=true}});
  const p=S.premios.find(p=>p.motivo==='Mi primera venta'&&p.fecha==='2026-12-20'&&p.estado==='ahorrado'&&p.destino==='empresa'&&!p.movido);if(p&&!soloVer()&&S.cuentas.empresa>=p.monto){pasaBono(p,'futuro');p.movido=true}}
 function tablaCierre(){const me=numero(dineroCierre),com=totalCompra(carro),para=Math.max(0,S.caja+me-com-cajaPorConfirmar()-prestadoSemana()),r=reparto(para),f=(a,v,c)=>`<tr${c?` class="${c}"`:''}><td>${a}</td><td><b>${money(v)}</b></td></tr>`;
@@ -872,9 +867,9 @@ comprobarAnio:()=>{const f=$id('fanio').files[0];if(!f)return toast('Elige el ar
  preguntar('<b>La copia está bien. ¿Empezar el año nuevo?</b>',()=>{cerrarModal();reiniciarAnios();render();toast('¡Feliz año nuevo! El año quedó guardado.')})})},
 entrar:()=>{if(val('pin')!==S.cfg.pin)return toast('Clave incorrecta.',true);adulto=true;sub='avisos';render()},
 salir:()=>{adulto=false;V='inicio';sub='';render()},
-cfg:()=>hacer(()=>{const c={...S.cfg};['lote','gasto','exp','futuro','anual','meta','tasa','cena'].forEach(k=>c[k]=entero(val('k_'+k)));if(!c.lote||c.exp>100||c.futuro+c.anual>100)fail('Revisa las unidades y los porcentajes.');c.nac=val('k_nac');const p=val('k_pin');if(p){if(!claveValida(p))fail('La clave son de 4 a 8 números y no puede ser 1234.');c.pin=p}S.cfg=c},false),
+cfg:()=>hacer(()=>{const c={...S.cfg};['lote','exp','futuro','anual','meta','tasa','cena'].forEach(k=>c[k]=entero(val('k_'+k)));if(!c.lote||c.exp>100||c.futuro+c.anual>100)fail('Revisa las unidades y los porcentajes.');c.nac=val('k_nac');const p=val('k_pin');if(p){if(!claveValida(p))fail('La clave son de 4 a 8 números y no puede ser 1234.');c.pin=p}S.cfg=c},false),
 editar:id=>{arguEdit=arguEdit===id?'':id;render()},
-receta:id=>hacer(()=>{const s=sabor(id),items={};Object.keys(S.insumos).forEach(k=>{const q=Number(val('si_'+k).replace(',','.'));if(!(q>=0))fail('Revisa las cantidades.');if(q)items[k]=q});s.precio=entero(val('sp'));s.extra=entero(val('se'));s.rinde=entero(val('sr'));if(s.rinde<1)fail('Escribe cuántos salen con esta receta.');s.meta=entero(val('sm'));if(s.meta>=100)fail('El porcentaje de ganancia debe ser menor que 100.');s.items=items;s.gastos=$id('sg').checked;s.activo=$id('sa').checked;if(s.activo&&(!s.precio||!Object.keys(items).length))fail('Falta precio o ingredientes.');s.checks=[];arguEdit=''},false),
+receta:id=>hacer(()=>{const s=sabor(id),items={};Object.keys(S.insumos).forEach(k=>{const q=Number(val('si_'+k).replace(',','.'));if(!(q>=0))fail('Revisa las cantidades.');if(q)items[k]=q});s.precio=entero(val('sp'));s.rinde=entero(val('sr'));if(s.rinde<1)fail('Escribe cuántos salen con esta receta.');s.meta=entero(val('sm'));if(s.meta>=100)fail('El porcentaje de ganancia debe ser menor que 100.');s.items=items;s.activo=$id('sa').checked;if(s.activo&&(!s.precio||!Object.keys(items).length))fail('Falta precio o ingredientes.');s.checks=[];arguEdit=''},false),
 ingrediente:()=>{const n=val('gn'),u=val('gu'),t=val('gs'),p=val('gp');hacer(()=>{const size=entero(t,'Escribe cuánto trae.'),price=entero(p,'Escribe cuánto cuesta.');if(!n||!u||!size||!price)fail('Completa los cuatro datos.');if(Object.values(S.insumos).some(i=>i.n.toLowerCase()===n.toLowerCase()))fail('Ese ingrediente ya está.');S.insumos['x'+uid()]=ins(n,u,size,price);return 'Ingrediente agregado. Ya sale en compras y recetas.'},false)},
 precios:()=>hacer(()=>{Object.entries(S.insumos).forEach(([k,i])=>i.price=entero(val('ip_'+k)))},false),
 perdida:()=>{const s=radio('ls'),n=val('ln'),m=val('lm');hacer(()=>perder(s,n,m))},
@@ -890,11 +885,11 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g
 document.addEventListener('input',e=>{const t=e.target;
  if(t.id==='cs_dinero'){dineroCierre=t.value;$id('cs_tabla').innerHTML=tablaCierre()}
  if(t.id==='enom')guardaBorrador({nombre:t.value});if(t.id==='edesc')guardaBorrador({desc:t.value});if(t.id==='efec')guardaBorrador({fecha:t.value});if(t.name==='etipo')guardaBorrador({tipo:t.value});
- if(arguEdit&&/^(si_.+|sp|se|sr|sm|sg)$/.test(t.id||'')){const c=$id('simu');if(c)c.outerHTML=simula(simuForm(arguEdit))}
+ if(arguEdit&&/^(si_.+|sp|sr|sm)$/.test(t.id||'')){const c=$id('simu');if(c)c.outerHTML=simula(simuForm(arguEdit))}
  if(t.dataset.live){const k=t.dataset.live;if(t.id==='c_'+k)t.dataset.tocado=t.value===''?'':1;revisar(k)}});
 document.addEventListener('change',async e=>{if(e.target.id==='efoto'){try{const d=await foto('efoto');if(d){guardaBorrador({foto:d});const v=$id('evista');if(v)v.innerHTML=`<img class="foto" src="${d}" alt="">`}}catch(x){toast('No pude abrir esa foto.',true)}return}const k=e.target.dataset.check;if(!k)return;if(soloVer()){render();return toast(AVISO_MIRAR,true)}const s=sabor(sub)||S.sabores[0],i=s.checks.indexOf(k);
  if(e.target.checked&&i<0)s.checks.push(k);if(!e.target.checked&&i>=0)s.checks.splice(i,1);save();render()});
-S=load();if(S.cfg.gastoV2&&S.gpp)anotaGasto(S.gpp);S.gpp=0;arreglaGastos();arreglaBonos();save();render();
+S=load();arreglaGastos();arreglaBonos();save();render();
 addEventListener('online',()=>{programarDrive();programarCorreo();revisarAnio();revisarEquipos()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!$id('efoto')&&!document.querySelector('[id^="pr_"]'))render();revisarAnio();revisarEquipos()}});
 setInterval(revisarEquipos,60000);
