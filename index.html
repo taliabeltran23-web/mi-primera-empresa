@@ -237,14 +237,19 @@ const anioHoy=()=>new Date().getFullYear(),anioPendiente=()=>S.anio<anioHoy(),de
 const copiaAnual=()=>JSON.stringify({...S,cfg:{...S.cfg,pin:''}});
 const huella=t=>{let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))>>>0;return t.length+'-'+h};
 // Se llama SOLO después de comprobar la copia.
-function reiniciarAnios(){while(S.anio<anioHoy()){const y=S.anio,vs=S.ventas.filter(delAnio(y)),ingresos=sum(vs,v=>v.total),costos=sum(vs,v=>v.costo)+sum(S.perdidas.filter(delAnio(y)),p=>p.costo);
+function reiniciarAnios(){S.metaAnio=S.metaAnio||S.anio;while(S.anio<anioHoy()){const y=S.anio,vs=S.ventas.filter(delAnio(y)),ingresos=sum(vs,v=>v.total),costos=sum(vs,v=>v.costo)+sum(S.perdidas.filter(delAnio(y)),p=>p.costo);
   // Lo que entró a la meta ya en el año nuevo se queda en el frasco.
   const nuevo=sum(S.movs.filter(m=>m.cuenta==='anual'&&+m.fecha.slice(0,4)>y),m=>m.valor),meta=S.cuentas.anual-nuevo;
-  S.cuentas.anual=nuevo;if(meta)S.movs.push({fecha:y+'-12-31',cuenta:'anual',valor:-meta,nota:'Cierre del año '+y});
   S.anios[y]={vendidos:sum(vs,v=>v.n),ingresos,costos,ganancia:ingresos-costos,meta,objetivo:S.cfg.meta,reflexion:S.reflexion,cierre:iso()};
-  S.reflexion={};if(meta>0)S.avisos.push('Año '+y+' cerrado: la meta quedó en '+money(meta)+'. Ese ahorro es del niño: decidan juntos dónde guardarlo.');S.anio++}
+  S.reflexion={};S.anio++}
  localStorage.removeItem(UNDO);localStorage.removeItem('mpe_anual');save()}
 let cerrando=false;
+// Año nuevo: la meta solo se reinicia si dicen que sí; con «No» sigue sumando hasta el año siguiente.
+function preguntaMeta(){const y=anioHoy();if(!S.metaAnio)S.metaAnio=S.anio;if(S.metaAnio>=y||S.demo||soloVer()||guiando()||$id('modal').style.display==='flex')return;
+ const antes=sum(S.movs.filter(m=>m.cuenta==='anual'&&+m.fecha.slice(0,4)<y),m=>m.valor),nuevo=sum(S.movs.filter(m=>m.cuenta==='anual'&&+m.fecha.slice(0,4)>=y),m=>m.valor),viejo=Math.max(0,S.cuentas.anual-nuevo);
+ if(!viejo){S.metaAnio=y;save();return}
+ preguntar(`<b>¿Reiniciar la meta anual?</b><div>Tienes ${money(S.cuentas.anual)} en Meta del año. Si dices que no, sigue sumando hasta el año que viene.</div>`,()=>{cerrarModal();hacer(()=>{mover('anual',-viejo,'Reinicié la meta de '+S.metaAnio);S.avisos.push('Se reinició la meta anual: había '+money(viejo)+'. Ese ahorro es del niño: decidan juntos dónde guardarlo.');S.metaAnio=y;return 'La meta empieza de nuevo.'},false)});
+ $id('mno').onclick=()=>{cerrarModal();hacer(()=>{S.metaAnio=y;return 'La meta sigue sumando.'},false)}}
 async function revisarAnio(){if(!anioPendiente()||cerrando||soloVer())return;if(!hayDatos()){S.anio=anioHoy();save();render();return}if(!conexion())return;
  cerrando=true;try{const datos=JSON.parse(copiaAnual()),r=await enDrive(conexion(),'guardarAnual',{anio:S.anio,datos});
   if(JSON.stringify(r.datos)!==JSON.stringify(datos))fail('La copia de Drive no coincide.');
@@ -551,7 +556,7 @@ dinero(){const s=sub||'cuentas';const c=chips([['cuentas','Mis cuentas'],['salar
 
 ahorros(){ const s=sub||'frascos',c=chips([['frascos','Mis frascos'],['futuro','18 años'],['anual','Meta del año'],['gustos','Gusticos'],['empresa','Crecer']],s);
  if(s==='frascos'){const f=S.cuentas,hito=[10000,50000,100000,500000].find(m=>f.futuro<m)||f.futuro;return head('Mis ahorros','Cada domingo se llenan solos')+c+porQueFrascos()+`<div class="frascos">${[['futuro','Mis 18 años',hito,'#3378D0'],['anual','Meta del año',S.cfg.meta,'#27894F'],['gustos','Gusticos',20000,'#D69B22'],['empresa','Crecer mi negocio',50000,'#8960C7']].map(([k,n,m,col])=>`<button class="card frasco s" data-go="ahorros" data-p="${k}">${frasco(f[k],m,col)}<div><b>${n}</b></div><span class="big">${money(f[k])}</span></button>`).join('')}</div>`}
- if(s==='anual')return head('Mis ahorros')+c+`<div class="card green">${icon('target')}<div>Mi meta de ${S.anio}: ${money(S.cfg.meta)}</div><span class="big">${money(S.cuentas.anual)}</span>${bar(S.cuentas.anual,S.cfg.meta)}<small>${S.cuentas.anual>=S.cfg.meta?'¡Meta cumplida!':'Me faltan '+money(S.cfg.meta-S.cuentas.anual)}</small></div><div class="card">Aquí entra el ${S.cfg.anual}% de mi salario. Se llena solo y vuelve a empezar el 1 de enero.</div>`+aniosCerrados()+movs('anual');
+ if(s==='anual')return head('Mis ahorros')+c+`<div class="card green">${icon('target')}<div>Mi meta de ${S.metaAnio||S.anio}: ${money(S.cfg.meta)}</div><span class="big">${money(S.cuentas.anual)}</span>${bar(S.cuentas.anual,S.cfg.meta)}<small>${S.cuentas.anual>=S.cfg.meta?'¡Meta cumplida!':'Me faltan '+money(S.cfg.meta-S.cuentas.anual)}</small></div><div class="card">Aquí entra el ${S.cfg.anual}% de mi salario. Se llena solo. El 1 de enero te pregunto si quieres reiniciarla.</div>`+aniosCerrados()+movs('anual');
  if(s==='gustos')return head('Mis ahorros')+c+vistaGastado()+`<div class="card gold">${icon('game')}<div>Para mis gusticos</div><span class="big">${money(S.cuentas.gustos)}</span></div>${S.solicitudes.filter(x=>x.tipo==='gusto').map(x=>espera(esc(x.texto))).join('')}<div class="card">${inp('un','¿Qué quiero comprar?','',false)}${inp('uv','¿Cuánto vale?')}${btn('pedirGusto','Pedir mi gustico','o wide')}</div>`+movs('gustos');
  if(s==='empresa')return head('Mis ahorros')+c+`<div class="card purple">${icon('rocket')}<div>Para crecer mi negocio</div><span class="big">${money(S.cuentas.empresa)}</span></div><div class="card"><b>¿De dónde sale?</b><div>De <b>tu ganancia</b>: cada vez que recibes salario, el ${S.cfg.exp}% se guarda aquí para comprar máquinas o abrir negocios.</div></div>
   ${S.planes.map(p=>`<div class="card"><div class="row"><b>${esc(p.n)}</b><b>${money(p.costo)}</b></div>${p.estado==='solicitado'?'⏳ Esperando a un adulto':p.estado==='aprobado'?'Aprobado '+btn('invertir','Comprar (adulto)','g',p.id):p.estado==='comprado'?'Comprado '+btn('recuperado','Ya se recuperó (adulto)','s',p.id):'Inversión recuperada'}</div>`).join('')}
@@ -798,7 +803,7 @@ function borrarTodo(){clearTimeout(tDrive);clearTimeout(tCorreo);const mirando=s
 const PERMITIDO_MIRANDO=new Set(['recorrido','abrirEmpresa','leer','entrar','salir','crearClave','conectar','desconectar','traer','usarAqui','imprimir','exportar','copiaAnio']);
 const A={
 recorrido:()=>preguntaQuien(),
-abrirEmpresa:()=>{if(!localStorage.getItem('mpe_quien')&&!soloVer())return preguntaQuien();if(!localStorage.getItem('mpe_visto')&&!soloVer())return recorrido();V='inicio';sub='';render();arriba()},
+abrirEmpresa:()=>{setTimeout(preguntaMeta,100);if(!localStorage.getItem('mpe_quien')&&!soloVer())return preguntaQuien();if(!localStorage.getItem('mpe_visto')&&!soloVer())return recorrido();V='inicio';sub='';render();arriba()},
 usarAqui:()=>preguntar('<b>¿Anotar desde ahora en este equipo?</b><div>Los otros quedarán solo para mirar.</div>',()=>{cerrarModal();cambiarAqui()}),
 hice:id=>anotar(id),
 quedan:id=>anotar(id),
@@ -880,7 +885,7 @@ cero:()=>preguntar('<b>¿Borrar todo y empezar en cero?</b><div>Tus recetas y lo
 ejemplo:()=>confirma('¿Reemplazar los datos por un ejemplo?',()=>{const pin=S.cfg.pin;S=demo();S.cfg.pin=pin})
 };
 
-document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){V=g.dataset.go;sub=g.dataset.p||'';if(V!=='adulto')adulto=false;render();revisarAnio();if(!g.dataset.p)scrollTo(0,0);return}
+document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){V=g.dataset.go;sub=g.dataset.p||'';if(V!=='adulto')adulto=false;render();revisarAnio();if(V==='inicio')preguntaMeta();if(!g.dataset.p)scrollTo(0,0);return}
  const a=e.target.closest('[data-a]');if(a){if(soloVer()&&['si','no','validarLogro'].includes(a.dataset.a))return responder(a.dataset.a,a.dataset.p);if(soloVer()&&!PERMITIDO_MIRANDO.has(a.dataset.a))return toast(AVISO_MIRAR,true);A[a.dataset.a](a.dataset.p)}});
 document.addEventListener('input',e=>{const t=e.target;
  if(t.id==='cs_dinero'){dineroCierre=t.value;$id('cs_tabla').innerHTML=tablaCierre()}
@@ -891,9 +896,10 @@ document.addEventListener('change',async e=>{if(e.target.id==='efoto'){try{const
  if(e.target.checked&&i<0)s.checks.push(k);if(!e.target.checked&&i>=0)s.checks.splice(i,1);save();render()});
 S=load();arreglaGastos();arreglaBonos();save();render();
 addEventListener('online',()=>{programarDrive();programarCorreo();revisarAnio();revisarEquipos()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!$id('efoto')&&!document.querySelector('[id^="pr_"]'))render();revisarAnio();revisarEquipos()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!$id('efoto')&&!document.querySelector('[id^="pr_"]'))render();revisarAnio();revisarEquipos();preguntaMeta()}});
 setInterval(revisarEquipos,60000);
 revisarAnio();
+preguntaMeta();
 programarCorreo();
 revisarEquipos();
 // La primera vez: elegir niña o niño y ver el recorrido.
