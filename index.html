@@ -154,7 +154,7 @@ function blank(){return{
   {id:'gel',neg:'n1',n:'Gelatina de limón',color:'#83BF43',precio:500,extra:0,activo:true,checks:[],items:{agua:1000,gelatina:14,bolsas:10}},
   {id:'panela',neg:'n1',n:'Aguapanela',color:'#B17A40',precio:800,extra:0,activo:true,checks:[],items:{agua:1000,panela:1,limon:3,bolsas:10}}],
  negocios:[{id:'n1',tipo:'bolis',nombre:'',desc:'',foto:'',fecha:iso(),estado:'activo'}],
- lotes:[],ventas:[],compras:[],creditos:[],perdidas:[],gastos:[],retiros:[],movs:[],solicitudes:[],
+ lotes:[],ventas:[],entregas:[],compras:[],creditos:[],perdidas:[],gastos:[],retiros:[],movs:[],solicitudes:[],
  caja:0,porCobrar:0,gpp:0,cuentas:{empresa:0,futuro:0,anual:0,gustos:0},
  semanas:{},avisos:[],abre:'',misiones:{},marcadas:{},descansos:[],insignias:{},validadas:{},premios:[],planes:[],recuerdos:[],reflexion:{},demo:false,anio:new Date().getFullYear(),anios:{}};}
 let S,V='empresas',sub='',adulto=false,carro={};
@@ -300,10 +300,12 @@ const stockValor=()=>sum(Object.values(S.insumos),i=>i.valor);
 const ventasTot=()=>sum(S.ventas,v=>v.total);
 const unidades=()=>sum(S.ventas,v=>v.n);
 const costoVendido=()=>sum(S.ventas,v=>v.costo)+sum(S.perdidas,p=>p.costo);
-const ganancia=()=>ventasTot()-costoVendido();
+const ganancia=()=>ventasTot()+sum(S.entregas,e=>e.extra)-costoVendido();
 const porRepartir=()=>Math.max(0,Math.floor(ganancia()-sum(S.retiros,r=>r.total)));
 // Se reparte la ganancia nueva, hasta donde alcance la caja. Lo que costó producir se queda en la caja.
-const distribuible=()=>Math.max(0,Math.min(porRepartir(),Math.floor(S.caja-S.gpp-debo()-capital())));
+const prestadoSemana=()=>sum(S.creditos.filter(c=>c.nota==='Préstamo'&&c.fecha>=semanaACerrar()),c=>c.saldo);
+const distribuible=()=>Math.max(0,Math.floor(S.caja-S.gpp-cajaPorConfirmar()-prestadoSemana()));
+const cajaPorConfirmar=()=>sum(S.solicitudes.filter(x=>x.tipo==='compra'&&x.data.modo==='caja'),x=>totalCompra(x.data.lista));
 function reparto(t){const e=Math.round(t*S.cfg.exp/100),s=t-e,f=Math.round(s*S.cfg.futuro/100),a=Math.round(s*S.cfg.anual/100);return{t,e,s,f,a,g:s-f-a}}
 
 function comprar(lista,modo){
@@ -344,9 +346,11 @@ function perder(id,n,motivo){n=entero(n);if(!n||n>disponibles(id))fail('Esa cant
  let rest=n,costo=0;for(const l of S.lotes.filter(l=>l.sabor===id&&l.left>0)){const q=Math.min(rest,l.left);l.left-=q;l.lost+=q;costo+=q*l.unit;rest-=q;if(!rest)break}
  S.perdidas.push({fecha:iso(),sabor:id,n,costo,motivo})}
 function cobrar(v){v=entero(v,'Escribe cuánto dinero te entregaron.');if(!v)fail('Escribe cuánto dinero te entregaron.');
- if(!S.porCobrar)fail('No hay ventas pendientes. Primero cuenta tus productos y guarda el conteo.');
- if(v>S.porCobrar)fail('Tus ventas pendientes son '+money(S.porCobrar)+'. Pide a un adulto que revise.');S.caja+=v;S.porCobrar-=v}
-
+ const debian=S.porCobrar,extra=Math.max(0,v-debian);S.caja+=v;S.porCobrar=Math.max(0,debian-v);S.entregas.push({fecha:iso(),v,extra});
+ S.avisos=S.avisos.filter(a=>!a.startsWith('Faltan '));
+ S.avisos.push('✅ Los abuelitos entregaron '+money(v)+' el '+iso()+(extra?' ('+money(extra)+' de más)':'')+(S.porCobrar?'. Todavía faltan '+money(S.porCobrar)+'.':'. Ya no falta nada.'))}
+// Si la semana ya estaba guardada, el dinero que llega después se reparte solo.
+function repartirAtrasado(){const x=S.semanas[monday()];if(!x||distribuible()<=0)return 0;const t=distribuible(),r=reparto(t);pagarSalario();const a=x.r||reparto(0);x.r=Object.fromEntries(Object.keys(r).map(k=>[k,(a[k]||0)+r[k]]));return t}
 function abonar(id,v){const c=S.creditos.find(c=>c.id===id);v=entero(v,'Escribe cuánto.');
  if(!c||!c.saldo)fail('Ese préstamo ya está pagado.');if(!v)fail('Escribe cuánto.');
  if(v>c.saldo)fail('Solo debes '+money(c.saldo)+'.');if(v>S.caja)fail('En la caja solo hay '+money(S.caja)+'.');
@@ -374,7 +378,7 @@ function pedir(tipo,clave,texto,data){if(S.solicitudes.some(s=>s.tipo===tipo&&s.
 const esperando=(tipo,clave)=>S.solicitudes.some(s=>s.tipo===tipo&&s.clave===clave);
 const EJECUTAR={
  compra:d=>comprar(d.lista,d.modo),abono:d=>d.id?abonar(d.id,d.v):pagarDeuda(d.v),prestamo:d=>prestamo(d.v),gastos:()=>pagarGastos(),salario:()=>pagarSalario(),
- gusto:d=>{mover('gustos',-d.v,d.n);logro('B11')},bono:d=>{const p=S.premios.find(p=>p.id===d.id);p.estado='usado';p.destino=d.n},mision:d=>validarMision(d.w,d.i),
+ gusto:d=>{mover('gustos',-d.v,d.n);logro('B11')},bono:d=>{const p=S.premios.find(p=>p.id===d.id);p.estado='usado';p.destino=d.n;p.usado=iso()},mision:d=>validarMision(d.w,d.i),
  negocio:d=>{negocio(d.id).estado='activo';const a=S.negocios.filter(n=>n.estado==='activo').length;if(a>=2)logro('B22');if(a>=4)logro('B24')},
  plan:d=>{S.planes.find(p=>p.id===d.id).estado='aprobado';logro('B20')}};
 function resolver(id,si){const i=S.solicitudes.findIndex(s=>s.id===id);if(i<0)fail('Ya se resolvió.');const s=S.solicitudes[i];
@@ -507,8 +511,8 @@ fabrica(){const w=monday(),g=S.semanas[w],ab=abierta(),filas=g?g.filas:resumenSe
    <div id="f_${sb.id}">${fila(sb)}</div>
    ${g?'':`<div class="row"><label for="h_${sb.id}" style="margin:0">Hice</label><input class="num" id="h_${sb.id}" data-live="${sb.id}" inputmode="numeric" autocomplete="off">${btn('hice','➕ Anotar','',sb.id)}</div><div id="e_${sb.id}" role="alert" style="color:#a33a2a;font-weight:800"></div>${btn('quedan','✔ Anotar cuántos quedan','g wide',sb.id)}`}</div>`}).join('');
  const libre=S.sabores.filter(x=>x.neg==='n1').length<5&&negocio('n1').estado==='activo'?'<button class="s wide" data-go="recetas" data-p="nueva">➕ Espacio para mi quinto sabor</button>':'';
- const dinero=`<div class="card gold"><b>¿Cuánto dinero te entregaron tus abuelitos?</b><div>${S.porCobrar?'Te deben entregar '+money(S.porCobrar):'Aparece cuando anotes ventas.'}</div><input id="cobro" inputmode="numeric" autocomplete="off" aria-label="Dinero que me entregaron">${btn('cobrar','Anotar dinero','o wide')}</div>`;
- if(g)return top+`<div class="guia">${mascota()}<div class="globo">¡Ya guardaste esta semana! Mañana empieza una nueva.</div></div>${S.porCobrar?dinero:''}${sabores}${resumen}<button class="wide" data-go="ahorros">Ver mis frascos</button>${botonUndo()}${historial()}`;
+ const dinero=`<div class="card gold"><b>¿Cuánto dinero te entregaron tus abuelitos?</b><div>${S.porCobrar?'Te deben entregar '+money(S.porCobrar):'No te deben nada. Si te dan más dinero, anótalo aquí.'}</div><input id="cobro" inputmode="numeric" autocomplete="off" aria-label="Dinero que me entregaron">${btn('cobrar','Anotar dinero','o wide')}${S.entregas.slice(-4).reverse().map(e=>`<div class="row"><span>✅ Me entregaron<br><small>${e.fecha}${e.extra?' · '+money(e.extra)+' de más':''}</small></span><b>${money(e.v)}</b></div>`).join('')}</div>`;
+ if(g)return top+`<div class="guia">${mascota()}<div class="globo">¡Ya guardaste esta semana! Mañana empieza una nueva.</div></div>${dinero}${sabores}${resumen}<button class="wide" data-go="ahorros">Ver mis frascos</button>${botonUndo()}${historial()}`;
  return top+sabores+libre+dinero+
  resumen+`<button class="g wide" data-a="semana" ${ab?'':'disabled'}>${ab?'⭐ Guardar el resultado de mi semana':'🔒 Guardar mi semana (el domingo)'}</button>${botonUndo()}${historial()}`},
 
@@ -522,14 +526,14 @@ recetas(){const nueva=sub.startsWith('nueva'),activos=S.negocios.filter(n=>n.est
  ${listo?`<div class="guia">${mascota()}<div class="globo">¡Estás listo para este sabor! A cocinar con un adulto.</div></div>`:''}
  <div class="grid2">${stat('calc','Hacer uno cuesta',money(cu),'blue')}${stat('wallet','Lo vendo a',money(sb.precio),'green')}</div>`},
 
-compras(){const total=sum(Object.entries(carro),([k,p])=>p*S.insumos[k].price),pend=S.solicitudes.filter(s=>s.tipo==='compra');return head('Mis compras','¿Qué compraste?')+
+compras(){const chip=chips([['comprar','Comprar'],['semana','Compras de la semana']],sub==='semana'?'semana':'comprar');if(sub==='semana')return head('Mis compras','¿Qué compré esta semana?')+chip+vistaSemana();const total=sum(Object.entries(carro),([k,p])=>p*S.insumos[k].price),pend=S.solicitudes.filter(s=>s.tipo==='compra');return head('Mis compras','¿Qué compraste?')+chip+
  `<div class="card">${Object.entries(S.insumos).map(([k,i])=>`<div class="row"><span><b>${esc(i.n)}</b><br><small>${i.size} ${i.u} · ${money(i.price)}</small></span><span class="step"><button class="s" data-a="menos" data-p="${k}" aria-label="Quitar ${esc(i.n)}">−</button><b>${carro[k]||0}</b><button class="s" data-a="mas" data-p="${k}" aria-label="Agregar ${esc(i.n)}">+</button></span></div>`).join('')}</div>
  <div class="card gold"><div>Mi compra cuesta</div><span class="big">${money(total)}</span>${btn('comprar','La pagué con mi caja','g wide','caja')}${btn('comprar','Me la fiaron mis abuelitos','o wide','fiado')}</div>`+
  pend.map(s=>espera(s.texto)).join('')+hist(S.compras.map(c=>[c.fecha+' · '+Object.entries(c.lista).filter(([,p])=>p).map(([k,p])=>p+' '+esc(S.insumos[k].n)).join(', '),money(c.total)]),'Lo que ya compré')},
 
 dinero(){const s=sub||'cuentas';const c=chips([['cuentas','Mis cuentas'],['salario','Mi salario'],['prestamo','Lo que debo']],s);
  if(s==='salario'){const k=Object.keys(S.semanas).sort().pop(),r=k&&S.semanas[k].r;return head('Mi dinero')+c+
-  `<div class="card"><b>Mi regla siempre es la misma</b><div><b>Primero pago lo que debo, después aparto para insumos.</b> De lo que queda, mi ganancia:</div><div class="split"><span style="width:${S.cfg.exp}%;background:var(--purple)">${S.cfg.exp}%</span><span style="width:${100-S.cfg.exp}%;background:var(--blue)">${100-S.cfg.exp}%</span></div><div class="row"><b style="color:var(--purple)">Crecer mi negocio</b><b style="color:var(--blue)">Mi salario</b></div>
+  `<div class="card"><b>Mi regla siempre es la misma</b><div><b>A lo que me dan mis abuelitos le resto mis compras, lo que pago de mi deuda y los gastos.</b> Lo que queda se reparte:</div><div class="split"><span style="width:${S.cfg.exp}%;background:var(--purple)">${S.cfg.exp}%</span><span style="width:${100-S.cfg.exp}%;background:var(--blue)">${100-S.cfg.exp}%</span></div><div class="row"><b style="color:var(--purple)">Crecer mi negocio</b><b style="color:var(--blue)">Mi salario</b></div>
   <div style="margin-top:10px">Mi salario va a mis frascos:</div><div class="split"><span style="width:${S.cfg.futuro}%;background:var(--blue)">${S.cfg.futuro}%</span><span style="width:${S.cfg.anual}%;background:var(--green)">${S.cfg.anual}%</span><span style="width:${100-S.cfg.futuro-S.cfg.anual}%;background:var(--gold)">${100-S.cfg.futuro-S.cfg.anual}%</span></div><div class="row"><b style="color:var(--blue)">18 años</b><b style="color:var(--green)">Meta del año</b><b style="color:var(--gold)">Gusticos</b></div></div>
   ${r?`<div class="card green"><div>El último domingo mi salario fue</div><span class="big">${money(r.s)}</span><div class="row"><span>18 años</span><b>${money(r.f)}</b></div><div class="row"><span>Meta del año</span><b>${money(r.a)}</b></div><div class="row"><span>Gusticos</span><b>${money(r.g)}</b></div><div class="row"><span>Crecer mi negocio</span><b>${money(r.e)}</b></div></div>`:'<div class="card">La app lo calcula sola cuando guardes tu semana el domingo.</div>'}`}
  if(s==='prestamo'){const tot=sum(S.creditos,x=>x.monto),falta=debo(),pagado=tot-deuda(),pend=S.solicitudes.filter(x=>x.tipo==='abono'||x.tipo==='prestamo'||(x.tipo==='compra'&&x.data.modo==='fiado'));return head('Mi dinero')+c+
@@ -539,15 +543,16 @@ dinero(){const s=sub||'cuentas';const c=chips([['cuentas','Mis cuentas'],['salar
   <div class="card medal">${medal('hand','#D69B22',!!S.insignias.B08&&!falta)}<b>${falta?'Mi insignia está gris hasta pagar todo':S.insignias.B08?'¡Deuda superada!':'No debo nada'}</b></div>
   <div class="card">${esperando('prestamo','p')?espera('Mi préstamo nuevo'):inp('pv','¿Necesitas dinero prestado? Escribe cuánto')+btn('pedirPrestamo','Pedir préstamo','wide')}</div>`+
   hist(S.creditos.flatMap(x=>[[x.fecha+' · '+(x.nota==='Préstamo'?'préstamo':'fiado'),money(x.monto)],...x.pagos.map(p=>[p.fecha+' · pago',money(p.v)])]),'Historial')}
- const cap=capital(),r=resto(),filaT=(a,v,cl)=>`<tr${cl?` class="${cl}"`:''}><td>${a}</td><td><b>${money(v)}</b></td></tr>`;
+ const w=monday(),filaT=(a,v,cl)=>`<tr${cl?` class="${cl}"`:''}><td>${a}</td><td><b>${money(v)}</b></td></tr>`,
+  vend=sum(S.ventas.filter(v=>v.fecha>=w),v=>v.total),com=sum(S.compras.filter(c=>c.fecha>=w&&c.modo==='caja'),c=>c.total),pag=sum(S.creditos.flatMap(c=>c.pagos).filter(p=>p.fecha>=w),p=>p.v),gas=sum(S.gastos.filter(g=>g.fecha>=w),g=>g.v)+S.gpp,q=vend-com-pag-gas;
  return head('Mi dinero')+c+
- `<div class="card"><table class="cuentas"><tr><th>Paso</th><th>Valor</th></tr>
- ${filaT('1. Plata de las ventas',S.caja+S.porCobrar)}
- ${filaT('2. − Deuda (fiado y préstamos)',debo())}
- ${filaT('− Gastos (luz, gas y cositas)',S.gpp)}
- ${filaT('3. − Insumos para volver a hacer los bolis',cap)}
- ${filaT(r<0?`4. Ganancia <small>(faltan ${money(-r)})</small>`:'4. Ganancia',Math.max(0,r),'total')}
- </table>${S.porCobrar?`<small>En la caja hay ${money(S.caja)} y te deben entregar ${money(S.porCobrar)}.</small>`:''}</div>`+
+ `<div class="card"><table class="cuentas"><tr><th>Mi semana</th><th>Valor</th></tr>
+ ${filaT('Todo lo que vendí',vend)}
+ ${filaT('− Lo que compré',com)}
+ ${filaT('− Lo que pagué de mi deuda',pag)}
+ ${filaT('− Gastos (luz, gas y cositas)',gas)}
+ ${filaT(q<0?`= Me queda <small>(faltan ${money(-q)})</small>`:'= Me queda',Math.max(0,q),'total')}
+ </table><small>En mi caja hay ${money(S.caja)}${S.porCobrar?' y me deben entregar '+money(S.porCobrar):''}. Todavía debo ${money(debo())}.</small></div>`+
  `<div class="card"><div class="row"><span>He vendido en total</span><b>${money(ventasTot())}</b></div></div>
  <div class="card"><div class="row"><span>Ingredientes guardados</span><b>${money(stockValor())}</b></div></div>
  <div class="card"><div class="row"><span><b>Gastos por pagar</b><br><small>Luz, gas y cositas: ${money(S.cfg.gasto)} por cada ${S.cfg.lote}</small></span><b>${money(S.gpp)}</b></div>${esperando('gastos','g')?espera('Pagar gastos'):S.gpp?btn('pedirGastos','Quiero pagar mis gastos','o wide'):''}</div>${graficas()}`},
@@ -555,7 +560,7 @@ dinero(){const s=sub||'cuentas';const c=chips([['cuentas','Mis cuentas'],['salar
 ahorros(){ const s=sub||'frascos',c=chips([['frascos','Mis frascos'],['futuro','18 años'],['anual','Meta del año'],['gustos','Gusticos'],['empresa','Crecer']],s);
  if(s==='frascos'){const f=S.cuentas,hito=[10000,50000,100000,500000].find(m=>f.futuro<m)||f.futuro;return head('Mis ahorros','Cada domingo se llenan solos')+c+`<div class="frascos">${[['futuro','Mis 18 años',hito,'#3378D0'],['anual','Meta del año',S.cfg.meta,'#27894F'],['gustos','Gusticos',20000,'#D69B22'],['empresa','Crecer mi negocio',50000,'#8960C7']].map(([k,n,m,col])=>`<button class="card frasco s" data-go="ahorros" data-p="${k}">${frasco(f[k],m,col)}<div><b>${n}</b></div><span class="big">${money(f[k])}</span></button>`).join('')}</div>`}
  if(s==='anual')return head('Mis ahorros')+c+`<div class="card green">${icon('target')}<div>Mi meta de ${S.anio}: ${money(S.cfg.meta)}</div><span class="big">${money(S.cuentas.anual)}</span>${bar(S.cuentas.anual,S.cfg.meta)}<small>${S.cuentas.anual>=S.cfg.meta?'¡Meta cumplida!':'Me faltan '+money(S.cfg.meta-S.cuentas.anual)}</small></div><div class="card">Aquí entra el ${S.cfg.anual}% de mi salario. Se llena solo y vuelve a empezar el 1 de enero.</div>`+aniosCerrados()+movs('anual');
- if(s==='gustos')return head('Mis ahorros')+c+`<div class="card gold">${icon('game')}<div>Para mis gusticos</div><span class="big">${money(S.cuentas.gustos)}</span></div>${S.solicitudes.filter(x=>x.tipo==='gusto').map(x=>espera(esc(x.texto))).join('')}<div class="card">${inp('un','¿Qué quiero comprar?','',false)}${inp('uv','¿Cuánto vale?')}${btn('pedirGusto','Pedir mi gustico','o wide')}</div>`+movs('gustos');
+ if(s==='gustos')return head('Mis ahorros')+c+vistaGastado()+`<div class="card gold">${icon('game')}<div>Para mis gusticos</div><span class="big">${money(S.cuentas.gustos)}</span></div>${S.solicitudes.filter(x=>x.tipo==='gusto').map(x=>espera(esc(x.texto))).join('')}<div class="card">${inp('un','¿Qué quiero comprar?','',false)}${inp('uv','¿Cuánto vale?')}${btn('pedirGusto','Pedir mi gustico','o wide')}</div>`+movs('gustos');
  if(s==='empresa')return head('Mis ahorros')+c+`<div class="card purple">${icon('rocket')}<div>Para crecer mi negocio</div><span class="big">${money(S.cuentas.empresa)}</span></div><div class="card"><b>¿De dónde sale?</b><div>De <b>tu ganancia</b>: cada vez que recibes salario, el ${S.cfg.exp}% se guarda aquí para comprar máquinas o abrir negocios.</div></div>
   ${S.planes.map(p=>`<div class="card"><div class="row"><b>${esc(p.n)}</b><b>${money(p.costo)}</b></div>${p.estado==='solicitado'?'⏳ Esperando a un adulto':p.estado==='aprobado'?'Aprobado '+btn('invertir','Comprar (adulto)','g',p.id):p.estado==='comprado'?'Comprado '+btn('recuperado','Ya se recuperó (adulto)','s',p.id):'Inversión recuperada'}</div>`).join('')}
   <div class="card">${inp('pn','¿Qué quiero comprar para mi negocio?','',false)}${inp('pc','¿Cuánto cuesta?')}${btn('plan','Pedir mi plan','p wide')}</div>`+movs('empresa');
@@ -627,6 +632,22 @@ function simula(t){const lote=costoLote(t),r=rinde(t),cu=lote/r,g=t.precio-cu,m=
  return `<div class="card green" id="simu"><b>Una tanda cuesta ${money(lote)} y salen ${r}.</b><br>Cada uno te cuesta ${money(cu)} y lo vendes en ${money(t.precio)}.<br>${g>=0?`Ganas <b>${money(g)}</b> por cada uno y <b>${money(t.precio*r-lote)}</b> por toda la tanda.`:`<b>Ojo:</b> pierdes ${money(-g)} por cada uno. Sube el precio.`}<br><b>Tu porcentaje de ganancia: ${pc}%</b><br><small>¿Cómo se calcula? Tu ganancia ÷ el precio × 100. Es decir: ${money(g)} ÷ ${money(t.precio)} = ${t.precio>0?(g/t.precio).toFixed(2).replace('.',','):'0'}, y ese número × 100 = ${pc}%. Un porcentaje dice cuánto te queda de cada $100: de cada $100 que recibes, te quedan $${pc} de ganancia. <br><b>Tu meta: ganar ${m}%.</b> Para lograrla, el precio se calcula así: lo que te cuesta cada uno ÷ (1 − ${m}÷100) = ${money(cu)} ÷ ${(1-m/100).toFixed(2).replace('.',',')} = ${money(exacto)}. Lo redondeamos a ${money(sug)}.</small></div>`}
 function simuForm(id){const sb=sabor(id),items={};Object.keys(S.insumos).forEach(k=>{const e=$id('si_'+k),q=e?Number(e.value.replace(',','.')):0;if(q>0)items[k]=q});const n=x=>{const e=$id(x);const v=e?Number(String(e.value).replace(/[$.\s]/g,'')):0;return v>=0?v:0};return {...sb,items,precio:n('sp'),extra:n('se'),rinde:n('sr'),meta:$id('sm')?n('sm'):30}}
 
+let dineroCierre='',abonoCierre='';
+const numero=t=>Number(String(t).replace(/[$.\s]/g,''))||0;
+function vistaGastado(){const l=[...S.movs.filter(m=>m.cuenta==='gustos'&&m.valor<0).map(m=>[m.fecha,m.nota,-m.valor,'de mis gusticos']),...S.premios.filter(p=>p.estado==='usado').map(p=>[p.usado||p.fecha,p.destino,p.monto,'con mi premio'])].sort((a,b)=>a[0].localeCompare(b[0]));
+ return `<div class="card"><b>Lo que he gastado en mis gusticos</b><span class="big">${money(sum(l,x=>x[2]))}</span>${l.slice(-10).reverse().map(([f,n,v,d])=>`<div class="row"><span>${esc(n)}<br><small>${f} · ${d}</small></span><b>${money(v)}</b></div>`).join('')||'<div>Todavía no he gastado nada.</div>'}</div>`}
+function tablaCierre(){const me=numero(dineroCierre),com=totalCompra(carro),ab=numero(abonoCierre),g=S.gpp,para=Math.max(0,S.caja+me-com-ab-g-cajaPorConfirmar()-prestadoSemana()),r=reparto(para),f=(a,v,c)=>`<tr${c?` class="${c}"`:''}><td>${a}</td><td><b>${money(v)}</b></td></tr>`;
+ return `<table class="cuentas"><tr><th>Mi semana</th><th>Valor</th></tr>${f('En mi caja',S.caja)}${f('+ Me dan mis abuelitos',me)}${f('− Lo que compré',com)}${f('− Lo que pago de mi deuda',ab)}${f('− Gastos (luz, gas y cositas)',g)}${cajaPorConfirmar()?f('− Compras esperando a un adulto',cajaPorConfirmar()):''}${prestadoSemana()?f('− Préstamo de esta semana',prestadoSemana()):''}${f('= Para mis frascos',para,'fin')}${f('🐷 18 años',r.f)}${f('🎯 Meta del año',r.a)}${f('🎮 Gusticos',r.g)}${f('🚀 Crecer mi negocio',r.e)}</table>`}
+function vistaSemana(){const w=semanaACerrar(),hechas=S.compras.filter(c=>c.fecha>=w),dieron=sum(S.entregas.filter(e=>e.fecha>=w),e=>e.v),cerrada=!!S.semanas[w];
+ const nombres=l=>Object.entries(l).filter(([,p])=>p).map(([k,p])=>p+' '+esc(S.insumos[k].n)).join(', ');
+ const guardadas=`<div class="card"><b>Lo que ya compré esta semana</b>${hechas.map(c=>`<div class="row"><span>${nombres(c.lista)}<br><small>${c.fecha}${c.modo==='fiado'?' · fiado':''}</small></span><b>${money(c.total)}</b></div>`).join('')||'<div>Todavía no hay compras guardadas.</div>'}${S.solicitudes.filter(x=>x.tipo==='compra').map(x=>espera(x.texto)).join('')}</div>`;
+ if(cerrada)return guardadas+'<div class="card green">¡Esta semana ya está guardada!</div>';
+ return guardadas+
+ `<div class="card"><b>Paso 1. ¿Compré algo más?</b><div><small>Toca + en lo que compraste. Si no compraste nada, déjalo en cero.</small></div>${Object.entries(S.insumos).map(([k,i])=>`<div class="row"><span><b>${esc(i.n)}</b><br><small>${i.size} ${i.u} · ${money(i.price)}</small></span><span class="step"><button class="s" data-a="menos" data-p="${k}" aria-label="Quitar ${esc(i.n)}">−</button><b>${carro[k]||0}</b><button class="s" data-a="mas" data-p="${k}" aria-label="Agregar ${esc(i.n)}">+</button></span></div>`).join('')}</div>
+ <div class="card gold"><b>Paso 2. ¿Cuánto dinero me dieron mis abuelitos?</b><div>${S.porCobrar?'Te deben entregar '+money(S.porCobrar):dieron?'Ya anotaste '+money(dieron)+' esta semana.':'No hay ventas por entregar.'}</div><input id="cs_dinero" inputmode="numeric" autocomplete="off" aria-label="Dinero que me dieron mis abuelitos" value="${esc(dineroCierre)}"></div>
+ <div class="card"><b>Paso 3. ¿Cuánto voy a pagar de lo que debo?</b><div>${deuda()?'Debo '+money(deuda()):debo()?'Un adulto todavía no confirma lo fiado.':'No debo nada.'}</div>${deuda()?`<input id="cs_abono" inputmode="numeric" autocomplete="off" aria-label="Cuánto voy a pagar de lo que debo" value="${esc(abonoCierre)}">`:''}</div>
+ <div class="card" id="cs_tabla">${tablaCierre()}</div>
+ <button class="g wide" data-a="guardarSemana" ${abierta()?'':'disabled'}>${abierta()?'⭐ Guardar mi semana':'🔒 Guardar mi semana (el domingo)'}</button>`}
 function render(){const pide=V==='inicio'&&pideEmpresa();if(pide)V='pideEmpresa';$id('app').innerHTML=(soloVer()?`<div class="card gold">👀 <b>Aquí solo se mira.</b> Se está anotando en ${esc(leeSync().nombre||'otro equipo')}.${btn('usarAqui','✏️ Anotar en este equipo','g wide')}</div>`:'')+(VIEWS[V]||VIEWS.inicio)()}
 
 /* ---------- acciones ---------- */
@@ -738,9 +759,18 @@ abrirEmpresa:()=>{if(!localStorage.getItem('mpe_quien')&&!soloVer())return pregu
 usarAqui:()=>preguntar('<b>¿Anotar desde ahora en este equipo?</b><div>Los otros quedarán solo para mirar.</div>',()=>{cerrarModal();cambiarAqui()}),
 hice:id=>anotar(id),
 quedan:id=>anotar(id),
-cobrar:()=>{const v=val('cobro');hacer(()=>{cobrar(v);return 'Dinero anotado.'},'Anotar dinero: '+v)},
+cobrar:()=>{const v=val('cobro'),n=Number(String(v).replace(/[$.\s]/g,''));const guarda=()=>{cobrar(v);const t=repartirAtrasado();return t?'Dinero anotado. A tus frascos entraron '+money(t)+'.':'Dinero anotado.'};
+ if(n>S.porCobrar)return confirma('Te debían '+money(S.porCobrar)+' y vas a anotar '+money(n)+' ('+money(n-S.porCobrar)+' de más). ¿Está bien?',guarda);hacer(guarda,'Anotar dinero: '+v)},
 deshacer:()=>{const u=leeUndo();if(!u)return;conAdulto('¿Deshacer esto? '+esc(u.que),()=>{const pin=S.cfg.pin;S=JSON.parse(u.antes);S.cfg.pin=pin;localStorage.removeItem(UNDO);return 'Deshecho.'},false)},
-semana:()=>confirma('¿Ya anotaste cuántos te quedan? Voy a guardar tu semana.'+(S.porCobrar?' Faltan '+money(S.porCobrar)+' por entregar: le aviso a un adulto.':''),()=>{cerrarSemana();setTimeout(fiesta,50);return '¡Semana guardada! Tus frascos se llenaron.'}),
+semana:()=>{if(!abierta())return toast('El resultado de la semana se guarda los domingos.',true);V='compras';sub='semana';render();arriba()},
+guardarSemana:()=>{if(!abierta())return toast('El resultado de la semana se guarda los domingos.',true);const v=dineroCierre.trim(),ab=Number(abonoCierre.replace(/[$.\s]/g,''))||0,lista=Object.fromEntries(Object.entries(carro).filter(([,p])=>p>0)),hay=Object.keys(lista).length,n=Number(v.replace(/[$.\s]/g,''))||0;
+ confirma((v?'Tus abuelitos te dieron '+money(n)+'.':S.porCobrar?'No anotaste dinero de tus abuelitos: faltan '+money(S.porCobrar)+' y le aviso a un adulto.':'')+' '+(hay?'Compraste por '+money(totalCompra(lista))+'.':'No compraste nada nuevo.')+(ab?' Pagas '+money(ab)+' de lo que debes.':debo()?' No vas a pagar nada de lo que debes.':'')+' ¿Guardo tu semana?',()=>{
+  if(n)cobrar(v);
+  if(hay){comprar(lista,'caja');S.avisos.push('Compras de la semana anotadas: '+money(totalCompra(lista))+' ('+Object.entries(lista).map(([k,p])=>p+' '+S.insumos[k].n).join(', ')+').')}
+  if(ab){pagarDeuda(ab);S.avisos.push('Pagó '+money(ab)+' de lo que debía al guardar la semana.')}
+  if(S.gpp&&S.gpp<=S.caja)pagarGastos();
+  cerrarSemana();carro={};dineroCierre='';abonoCierre='';V='fabrica';sub='';setTimeout(()=>{fiesta();arriba()},50);
+  const r=S.semanas[Object.keys(S.semanas).sort().pop()].r;return r.t?'¡Semana guardada! A tus frascos entraron '+money(r.t)+'.':'¡Semana guardada! Esta vez no quedó ganancia para los frascos.'})},
 abrirHoy:()=>hacer(()=>{S.abre=iso();return 'Hoy se puede guardar la semana.'},false),
 visto:i=>hacer(()=>{S.avisos.splice(+i,1);return 'Listo.'},false),
 leer:()=>decir(V==='inicio'?'inicio':V),
@@ -806,6 +836,7 @@ ejemplo:()=>confirma('¿Reemplazar los datos por un ejemplo?',()=>{const pin=S.c
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){V=g.dataset.go;sub=g.dataset.p||'';if(V!=='adulto')adulto=false;render();revisarAnio();if(!g.dataset.p)scrollTo(0,0);return}
  const a=e.target.closest('[data-a]');if(a){if(soloVer()&&['si','no','validarLogro'].includes(a.dataset.a))return responder(a.dataset.a,a.dataset.p);if(soloVer()&&!PERMITIDO_MIRANDO.has(a.dataset.a))return toast(AVISO_MIRAR,true);A[a.dataset.a](a.dataset.p)}});
 document.addEventListener('input',e=>{const t=e.target;
+ if(t.id==='cs_dinero'||t.id==='cs_abono'){if(t.id==='cs_dinero')dineroCierre=t.value;else abonoCierre=t.value;$id('cs_tabla').innerHTML=tablaCierre()}
  if(t.id==='enom')guardaBorrador({nombre:t.value});if(t.id==='edesc')guardaBorrador({desc:t.value});if(t.id==='efec')guardaBorrador({fecha:t.value});if(t.name==='etipo')guardaBorrador({tipo:t.value});
  if(arguEdit&&/^(si_.+|sp|se|sr|sm)$/.test(t.id||'')){const c=$id('simu');if(c)c.outerHTML=simula(simuForm(arguEdit))}
  if(t.dataset.live){const k=t.dataset.live;if(t.id==='c_'+k)t.dataset.tocado=t.value===''?'':1;revisar(k)}});
